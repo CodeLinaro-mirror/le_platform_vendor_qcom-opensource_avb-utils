@@ -30,6 +30,7 @@
 #define __QAVB_LIB_H__
 
 #include "eavb_shared.h"
+#include "eavblog.h"
 
 typedef enum avb_role avb_role_t;
 typedef enum stream_mapping_type stream_mapping_type_t;
