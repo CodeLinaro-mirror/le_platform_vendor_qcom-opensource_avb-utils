@@ -58,6 +58,52 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 struct eavb_diag *qavb_stream_diag[EAVB_MAX_STREAM_COUNT] = {0};
 pthread_mutex_t qavb_stream_diag_mutex = PTHREAD_MUTEX_INITIALIZER;
+int gEavbDiagEnable = 0;
+int gEavbDiagSize = 0;
+
+int eavb_diag_size_get(u_int32_t *size)
+{
+    FILE *fp = NULL;
+    u_int32_t size_mb = 0;
+    int ret = 0;
+
+    if(gEavbDiagEnable){
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag already enabled, gEavbDiagSize %d", gEavbDiagSize);
+        return ret;
+    }
+    fp = fopen(EAVB_DIAG_SIZE_FILE, "r");
+    if(!fp){
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "open path got failure: %s", EAVB_DIAG_SIZE_FILE);
+        gEavbDiagEnable = 0;
+        goto exit;
+    }
+    fscanf(fp, "%d", &size_mb);
+    fclose(fp);
+    if(!size_mb){
+        gEavbDiagEnable = 0;
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag disabled, size is %d in path %s", size_mb, EAVB_DIAG_SIZE_FILE);
+        goto exit;
+    }
+    do{
+        if (size_mb * 1024 * 1024 < DEFAULT_DIAG_FILE_SIZE){
+            *size  = DEFAULT_DIAG_FILE_SIZE;
+            gEavbDiagEnable = 1;
+            break;
+        }
+        if (size_mb * 1024 * 1024 > MAX_DIAG_FILE_SIZE){
+            *size  = MAX_DIAG_FILE_SIZE;
+            gEavbDiagEnable = 1;
+            break;
+        }
+        gEavbDiagEnable = 1;
+        *size = size_mb * 1024 * 1024;
+    }while(0);
+    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "input size %d, final size %d, gEavbDiagEnable %d", size_mb, *size, gEavbDiagEnable);
+    return ret;
+exit:
+    ret = -1;
+    return ret;
+}
 
 
 u_int8_t* eavb_file_name_get(u_int8_t* path)
@@ -81,7 +127,7 @@ void eavb_stream_write(struct eavb_diag *qavb_diag, u_int8_t *data, u_int32_t le
     FILE *fp = qavb_diag->file_info.fp;
     u_int32_t cur_data_written = qavb_diag->file_info.cur_data_written;
 
-    if(cur_data_written + len > MAX_DIAG_FILE_SIZE){
+    if(cur_data_written + len > gEavbDiagSize){
         cur_data_written = 0;
         fseek(fp, 0, SEEK_SET);
     }
@@ -141,6 +187,9 @@ void eavb_diag_rx_handle(qavb_handler* hdr, u_int64_t *recv, u_int32_t len)
     struct eavb_diag *qavb_diag = NULL;
     u_int64_t *raw_data = NULL;
     eavb_rx_entry* pentry = NULL;
+
+    if(!gEavbDiagEnable)
+        return;
 
     if ((!len) || (!recv))
         return;
@@ -383,6 +432,10 @@ void eavb_diag_init(char* cfgfilepath, qavb_handler* hdr)
 
     EavbEntry
 
+    if(eavb_diag_size_get(&gEavbDiagSize)){
+        return;
+    }
+
     EAVB_LOCK(&qavb_stream_diag_mutex);
     for(j=0; j< EAVB_MAX_STREAM_COUNT; j++) {
         if(qavb_stream_diag[j] == 0){
@@ -506,6 +559,11 @@ void eavb_diag_deinit(qavb_handler* hdr)
     struct eavb_diag *qavb_diag = NULL;
     int i, found = 0;
     EavbEntry
+
+    if(!gEavbDiagEnable){
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag disabled, size is %d in path %s", gEavbDiagSize, EAVB_DIAG_SIZE_FILE);
+        return;
+    }
 
     EAVB_LOCK(&qavb_stream_diag_mutex);
     for(i=0; i < EAVB_MAX_STREAM_COUNT; i++) {
