@@ -47,10 +47,13 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define EAVB_RX_POOL_INIT_SIZE         ( 1000 )
 #define MAX_EVENTS_SIZE                ( 1024 )
 #define MAX_FILE_PATH_LENGTH           ( 128  )
-#define MAX_DIAG_FILE_SIZE             (20 * 1024 * 1024)     //20M
+#define DEFAULT_DIAG_FILE_SIZE         (20 * 1024 * 1024)     //20M
+#define MAX_DIAG_FILE_SIZE             (100 * 1024 * 1024)     //100M
+
 
 #define DEFAULT_RAW_DATA_PATH          "/run/tuner-service/gstreamer-1.0/"
 #define DEFAULT_RAW_DATA_SECOND_PATH   "/run/tuner-tv-service/gstreamer-1.0/"
+#define EAVB_DIAG_SIZE_FILE            "/data/eavb"
 
 #define EAVB_DIAG_GET(_hdr, _qavb_diag)                                                           \
     do{                                                                                           \
