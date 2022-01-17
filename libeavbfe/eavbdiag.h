@@ -48,12 +48,16 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define MAX_EVENTS_SIZE                ( 1024 )
 #define MAX_FILE_PATH_LENGTH           ( 128  )
 #define DEFAULT_DIAG_FILE_SIZE         (20 * 1024 * 1024)     //20M
-#define MAX_DIAG_FILE_SIZE             (100 * 1024 * 1024)     //100M
-
+#define DIAG_FILE_SIZE_50M             (50 * 1024 * 1024)     //50M
+#define MAX_DIAG_FILE_SIZE             (100 * 1024 * 1024)    //100M
+#define EAVB_RX_CHECK_INTERVAL         (60)                   //60 seconds
+#define EAVB_RX_PKT_INCOMING           (0x00000001)
+#define EAVB_DIAG_NEW_DUMP             (0x00000002)
 
 #define DEFAULT_RAW_DATA_PATH          "/run/tuner-service/gstreamer-1.0/"
 #define DEFAULT_RAW_DATA_SECOND_PATH   "/run/tuner-tv-service/gstreamer-1.0/"
-#define EAVB_DIAG_SIZE_FILE            "/data/eavb"
+#define EAVB_DIAG_SIZE_FILE            "eavb"
+#define EAVB_RX_KPI_MEASUREMENT        "eavb_rx_kpi"
 
 #define EAVB_DIAG_GET(_hdr, _qavb_diag)                                                           \
     do{                                                                                           \
@@ -77,6 +81,35 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     for ((var) = TAILQ_FIRST((head));                                                             \
         (var) && ((tvar) = TAILQ_NEXT((var), field), 1);                                          \
         (var) = (tvar))
+
+#define EAVB_SET_PKT_STATE(_qavb_diag, rx_diag_state)        (_qavb_diag->eavb_rx_diag |= rx_diag_state)
+#define EAVB_CLEAR_PKT_STATE(_qavb_diag, rx_diag_state)      (_qavb_diag->eavb_rx_diag &= ~(rx_diag_state))
+
+#define EAVB_RX_DIAG_CHECK(_qavb_diag, rx_diag_state, new_state, msg, ...)                    \
+do                                                                                                \
+{                                                                                                 \
+    int old_state;                                                                                \
+    if(_qavb_diag->eavb_rx_diag & (rx_diag_state)){                                           \
+        old_state = 1;                                                                            \
+    }else{                                                                                        \
+        old_state = 0;                                                                            \
+    }                                                                                             \
+    if(new_state != old_state){                                                                   \
+        if(new_state){                                                                            \
+            EAVB_SET_PKT_STATE(_qavb_diag, rx_diag_state);                                         \
+        }else{                                                                                    \
+            EAVB_CLEAR_PKT_STATE(_qavb_diag, rx_diag_state);                                       \
+        }                                                                                         \
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, msg, ##__VA_ARGS__);                               \
+    }                                                                                             \
+}while(0)
+
+typedef struct _eavb_dump_cfg_t {
+    u_int8_t cfgFileName[MAX_FILE_PATH_LENGTH];
+    u_int32_t dumpSize;
+    u_int8_t targetPath[MAX_FILE_PATH_LENGTH];
+    u_int32_t enable;
+}eavb_dump_cfg;
 
 typedef enum {
     EAVB_EVT_NONE = 0,
@@ -125,6 +158,18 @@ struct eavb_diag{
         FILE *fp;
         u_int32_t cur_data_written;
     }file_info;
+    struct {
+        pthread_t thread_id;
+        int tfd;
+    }monitor_thread;
+    u_int32_t eavb_dump_size;
+    u_int32_t eavb_dump_enable;
+    u_int64_t eavb_rx_last_len;
+    u_int64_t eavb_rx_total_len;
+    u_int32_t eavb_null_data_cnt;
+    u_int32_t eavb_rx_check_cnt;
+    u_int32_t eavb_rx_diag;
+    u_int32_t eavb_new_dump;
 };
 
 
