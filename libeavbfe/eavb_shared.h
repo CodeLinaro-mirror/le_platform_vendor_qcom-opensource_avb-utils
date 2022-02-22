@@ -65,7 +65,6 @@
 #define AVB_INVALID_INTEGER	(-1)
 #define AVB_INVALID_UINT	(-1)
 
-
 enum avb_role {
 	AVB_ROLE_TALKER = 0,
 	AVB_ROLE_LISTENER,
@@ -74,7 +73,7 @@ enum avb_role {
 };
 
 enum stream_mapping_type {
-	NONE = 0,
+	NONE_Value = 0,
 	PCM,
 	H264,
 	MPEG2TS,
@@ -403,5 +402,36 @@ struct eavb_ioctl_disconnect_stream {
 struct eavb_ioctl_destroy_stream {
 	struct eavb_ioctl_hdr hdr;       /* IN */
 };
+
+
+typedef enum avb_role avb_role_t;
+typedef enum stream_mapping_type stream_mapping_type_t;
+typedef enum ring_buffer_mode ring_buffer_mode_t;
+typedef enum avb_class avb_class_t;
+typedef enum data_endianness data_endianness_t;
+typedef enum avb_ieee1722_version avb_ieee1722_version_t;
+typedef enum avtp_crf_mode avtp_crf_mode_t;
+typedef enum avtp_crf_type avtp_crf_type_t;
+typedef enum avtp_crf_pull avtp_crf_pull_t;
+
+typedef struct eavb_ioctl_hdr eavb_ioctl_hdr_t;
+typedef struct eavb_ioctl_stream_config eavb_ioctl_stream_config_t;
+typedef struct eavb_ioctl_create_stream eavb_ioctl_create_stream_t;
+typedef struct eavb_ioctl_create_stream_with_path eavb_ioctl_create_stream_with_path_t;
+typedef struct eavb_ioctl_stream_info eavb_ioctl_stream_info_t;
+typedef struct eavb_ioctl_get_stream_info eavb_ioctl_get_stream_info_t;
+typedef struct eavb_ioctl_connect_stream eavb_ioctl_connect_stream_t;
+typedef struct eavb_ioctl_buf_hdr eavb_ioctl_buf_hdr_t;
+typedef struct eavb_ioctl_buf_data eavb_ioctl_buf_data_t;
+typedef struct eavb_ioctl_receive eavb_ioctl_receive_t;
+typedef struct eavb_ioctl_recv_done eavb_ioctl_recv_done_t;
+typedef struct eavb_ioctl_transmit eavb_ioctl_transmit_t;
+typedef struct eavb_ioctl_disconnect_stream eavb_ioctl_disconnect_stream_t;
+typedef struct eavb_ioctl_destroy_stream eavb_ioctl_destroy_stream_t;
+
+typedef eavb_ioctl_hdr_t		qavb_handler;
+typedef eavb_ioctl_stream_info_t	qavb_stream_info;
+typedef eavb_ioctl_buf_data_t		qavb_buf;
+
 
 #endif /*__EAVB_SHARED_H__*/
