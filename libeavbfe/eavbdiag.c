@@ -714,6 +714,12 @@ void eavb_diag_init(char* cfgfilepath, qavb_handler* hdr)
         /*read cfg for dump size*/
         EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "start read eavb dump cfg");
         filename = eavb_file_name_get(cfgfilepath);
+        if(!filename){
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "error: invalide filename");
+            qavb_diag->eavb_dump_size = 0;
+            qavb_diag->eavb_dump_enable = 0;
+            return;
+        }
         found = 0;
         for(i = 0; i< nCfgCnt; i++){
             if(!strcmp(pEavbDumpCfg[i].cfgFileName, filename)){
@@ -922,8 +928,7 @@ void eavb_diag_deinit(qavb_handler* hdr)
     /*close dump file*/
     fclose(qavb_diag->file_info.fp);
 exit:
-    if(qavb_diag)
-        free(qavb_diag);
+    free(qavb_diag);
     qavb_diag = NULL;
     EavbExit
     return;
