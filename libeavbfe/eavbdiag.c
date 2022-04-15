@@ -49,6 +49,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <stdint.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
+#include <sys/timerfd.h>
 #ifdef USE_GLIB
 #include <glib.h>
 #define strlcpy g_strlcpy
@@ -58,53 +59,107 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 struct eavb_diag *qavb_stream_diag[EAVB_MAX_STREAM_COUNT] = {0};
 pthread_mutex_t qavb_stream_diag_mutex = PTHREAD_MUTEX_INITIALIZER;
-int gEavbDiagEnable = 0;
-int gEavbDiagSize = 0;
+int gEavbDiagRxKpiEnable = 0;
 
-int eavb_diag_size_get(u_int32_t *size)
+static eavb_dump_cfg gEavbDumpCfg[] = {
+    {"listener_CSB_Stereo.ini", DEFAULT_DIAG_FILE_SIZE, DEFAULT_RAW_DATA_PATH, 1},
+    {"listener_Secondary_Radio.ini", DEFAULT_DIAG_FILE_SIZE, DEFAULT_RAW_DATA_PATH, 1},
+    {"listenerPCM-vlan120.ini", DEFAULT_DIAG_FILE_SIZE, DEFAULT_RAW_DATA_PATH, 1},
+    {"listenerMPEG2TS.ini", DIAG_FILE_SIZE_50M, DEFAULT_RAW_DATA_SECOND_PATH, 1},
+    {"listenerMPEG2TSDMBV.ini", DIAG_FILE_SIZE_50M, DEFAULT_RAW_DATA_SECOND_PATH, 1},
+};
+
+int eavb_diag_size_get(struct eavb_diag *qavb_diag)
 {
     FILE *fp = NULL;
     u_int32_t size_mb = 0;
     int ret = 0;
+    u_int8_t targetFilePath[MAX_FILE_PATH_LENGTH]={0};
 
-    if(gEavbDiagEnable){
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag already enabled, gEavbDiagSize %d", gEavbDiagSize);
-        return ret;
-    }
-    fp = fopen(EAVB_DIAG_SIZE_FILE, "r");
+    strlcpy(targetFilePath, DEFAULT_RAW_DATA_PATH, sizeof(targetFilePath)-1);
+    strlcat(targetFilePath, EAVB_DIAG_SIZE_FILE, sizeof(targetFilePath));
+    targetFilePath[sizeof(targetFilePath) - 1] = '\0';
+
+    fp = fopen(targetFilePath, "r");
     if(!fp){
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "open path got failure: %s", EAVB_DIAG_SIZE_FILE);
-        gEavbDiagEnable = 0;
-        goto exit;
+         /*try the second path*/
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "open path got failure: %s, try the second path.", targetFilePath);
+        memset(targetFilePath, 0, sizeof(targetFilePath));
+        strlcpy(targetFilePath, DEFAULT_RAW_DATA_SECOND_PATH, sizeof(targetFilePath)-1);
+        strlcat(targetFilePath, EAVB_DIAG_SIZE_FILE, sizeof(targetFilePath));
+        targetFilePath[sizeof(targetFilePath) - 1] = '\0';
+        fp = fopen(targetFilePath, "r");
+        if(!fp){
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "fail to open the second path %s", targetFilePath);
+            ret = -1;
+            goto exit;
+        }
     }
+
     fscanf(fp, "%d", &size_mb);
     fclose(fp);
+
     if(!size_mb){
-        gEavbDiagEnable = 0;
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag disabled, size is %d in path %s", size_mb, EAVB_DIAG_SIZE_FILE);
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag disabled, size is %d in path %s", size_mb, targetFilePath);
+        ret = 0;
         goto exit;
     }
     do{
         if (size_mb * 1024 * 1024 < DEFAULT_DIAG_FILE_SIZE){
-            *size  = DEFAULT_DIAG_FILE_SIZE;
-            gEavbDiagEnable = 1;
+            qavb_diag->eavb_dump_size = DEFAULT_DIAG_FILE_SIZE;
+            qavb_diag->eavb_dump_enable = 1;
             break;
         }
         if (size_mb * 1024 * 1024 > MAX_DIAG_FILE_SIZE){
-            *size  = MAX_DIAG_FILE_SIZE;
-            gEavbDiagEnable = 1;
+            qavb_diag->eavb_dump_size = MAX_DIAG_FILE_SIZE;
+            qavb_diag->eavb_dump_enable = 1;
             break;
         }
-        gEavbDiagEnable = 1;
-        *size = size_mb * 1024 * 1024;
+        qavb_diag->eavb_dump_enable = 1;
+        qavb_diag->eavb_dump_size = size_mb * 1024 * 1024;
     }while(0);
-    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "input size %d, final size %d, gEavbDiagEnable %d", size_mb, *size, gEavbDiagEnable);
+    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "input size %d, final size %d", size_mb, qavb_diag->eavb_dump_size);
     return ret;
 exit:
-    ret = -1;
+    qavb_diag->eavb_dump_enable = 0;
+    qavb_diag->eavb_dump_size = 0;
     return ret;
 }
 
+int eavb_rx_kpi_cfg_read(void)
+{
+    FILE *fp = NULL;
+    u_int32_t rx_kpi_enable = 0;
+    u_int8_t targetFilePath[MAX_FILE_PATH_LENGTH]={0};
+
+    strlcpy(targetFilePath, DEFAULT_RAW_DATA_PATH, sizeof(targetFilePath)-1);
+    strlcat(targetFilePath, EAVB_RX_KPI_MEASUREMENT, sizeof(targetFilePath));
+    targetFilePath[sizeof(targetFilePath) - 1] = '\0';
+
+    fp = fopen(targetFilePath, "r");
+    if(!fp){
+         /*try the second path*/
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "open path got failure: %s, try the second path.", targetFilePath);
+        memset(targetFilePath, 0, sizeof(targetFilePath));
+        strlcpy(targetFilePath, DEFAULT_RAW_DATA_SECOND_PATH, sizeof(targetFilePath)-1);
+        strlcat(targetFilePath, EAVB_RX_KPI_MEASUREMENT, sizeof(targetFilePath));
+        targetFilePath[sizeof(targetFilePath) - 1] = '\0';
+        fp = fopen(targetFilePath, "r");
+        if(!fp){
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "fail to open the second path %s", targetFilePath);
+            return 0;
+        }
+    }
+    fscanf(fp, "%d", &rx_kpi_enable);
+    fclose(fp);
+    if(rx_kpi_enable != 1){
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag rx kpi measurement disabled in path %s, rx_kpi_enable %d", EAVB_RX_KPI_MEASUREMENT, rx_kpi_enable);
+        return 0;
+    }
+
+    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag rx kpi measurement enabled!");
+    return 1;
+}
 
 u_int8_t* eavb_file_name_get(u_int8_t* path)
 {
@@ -124,15 +179,31 @@ u_int8_t* eavb_file_name_get(u_int8_t* path)
 
 void eavb_stream_write(struct eavb_diag *qavb_diag, u_int8_t *data, u_int32_t len)
 {
+    u_int8_t tmp[8]={0};
+    u_int32_t size = 0;
     FILE *fp = qavb_diag->file_info.fp;
     u_int32_t cur_data_written = qavb_diag->file_info.cur_data_written;
 
-    if(cur_data_written + len > gEavbDiagSize){
+    if((len > sizeof(tmp)) ? (size = sizeof(tmp)): (size = len));
+    memcpy(tmp, data, size);
+
+    if(cur_data_written + len > qavb_diag->eavb_dump_size){
         cur_data_written = 0;
         fseek(fp, 0, SEEK_SET);
+        EAVB_RX_DIAG_CHECK(qavb_diag, EAVB_DIAG_NEW_DUMP, 0, "hdr 0x%08x: end of dump", qavb_diag->hdr.streamCtx);
+        EAVB_RX_DIAG_CHECK(qavb_diag, EAVB_DIAG_NEW_DUMP, 1, "hdr 0x%08x: new dump %02X %02X %02X %02X %02X %02X %02X %02X", \
+            qavb_diag->hdr.streamCtx, tmp[0], tmp[1], tmp[2], tmp[3], tmp[4], tmp[5], tmp[6], tmp[7]);
+        qavb_diag->eavb_new_dump = 1;
+    }else{
+        EAVB_RX_DIAG_CHECK(qavb_diag, EAVB_DIAG_NEW_DUMP, 1, "hdr 0x%08x: new dump %02X %02X %02X %02X %02X %02X %02X %02X", \
+            qavb_diag->hdr.streamCtx, tmp[0], tmp[1], tmp[2], tmp[3], tmp[4], tmp[5], tmp[6], tmp[7]);
     }
 
     fwrite(data, 1, len, fp);
+    if(qavb_diag->eavb_new_dump){
+        fflush(fp);
+        qavb_diag->eavb_new_dump = 0;
+    }
     cur_data_written += len;
 
     qavb_diag->file_info.cur_data_written = cur_data_written;
@@ -142,10 +213,9 @@ void eavb_stream_write(struct eavb_diag *qavb_diag, u_int8_t *data, u_int32_t le
 
 
 
-void eavb_event_send(struct eavb_diag *qavb_diag, u_int64_t evt)
+void eavb_event_send(int epfd, u_int64_t evt)
 {
     struct epoll_event event;
-    int epfd = qavb_diag->diag_thread.epfd;
     int efd = -1;
     int ret = -1;
 
@@ -188,10 +258,7 @@ void eavb_diag_rx_handle(qavb_handler* hdr, u_int64_t *recv, u_int32_t len)
     u_int64_t *raw_data = NULL;
     eavb_rx_entry* pentry = NULL;
 
-    if(!gEavbDiagEnable)
-        return;
-
-    if ((!len) || (!recv))
+    if (!recv)
         return;
 
     EAVB_DIAG_GET(hdr, qavb_diag);
@@ -199,6 +266,15 @@ void eavb_diag_rx_handle(qavb_handler* hdr, u_int64_t *recv, u_int32_t len)
         EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx 0x%08x", hdr);
         return;
     }
+    if(len){
+        qavb_diag->eavb_rx_total_len += len;
+    }else{
+        qavb_diag->eavb_null_data_cnt++;
+        return;
+    }
+
+    if(!qavb_diag->eavb_dump_enable)
+        return;
 
     if(qavb_diag->eavb_rx_state != EAVB_STATUS_RUN){
         EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "packets dropped for eavb rx state %d", qavb_diag->eavb_rx_state);
@@ -228,7 +304,7 @@ void eavb_diag_rx_handle(qavb_handler* hdr, u_int64_t *recv, u_int32_t len)
         TAILQ_INSERT_TAIL(&qavb_diag->eavb_rx_list, pentry, rx_elem);
         qavb_diag->eavb_rx_pkts++;
         EAVB_UNLOCK(&qavb_diag->eavb_rx_queue_lock);
-        eavb_event_send(qavb_diag, EAVB_EVT_RX);
+        eavb_event_send(qavb_diag->diag_thread.epfd, EAVB_EVT_RX);
     }while(0);
 
     return;
@@ -312,7 +388,8 @@ void *eavb_main_thread(void *diag)
                     break;
 
                     case EAVB_EVT_THREAD_CLOSE:
-                    pthread_exit(NULL);
+                    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "close eavb main thread");
+                    goto exit;
                     break;
 
                     default:
@@ -322,10 +399,182 @@ void *eavb_main_thread(void *diag)
             }
         }
     }
+exit:
+    free(events);
     EavbExit
+    pthread_exit(NULL);
     return NULL;
 }
 
+
+void eavb_rx_stat(struct eavb_diag *qavb_diag)
+{
+    u_int64_t cur_len = 0;
+    u_int64_t eavb_rx_total_len = qavb_diag->eavb_rx_total_len;
+    u_int64_t eavb_rx_last_len = qavb_diag->eavb_rx_last_len;
+    u_int32_t eavb_null_data_cnt = qavb_diag->eavb_null_data_cnt;
+    int flag = 0;
+
+    do{
+        qavb_diag->eavb_rx_check_cnt++;
+        if (eavb_rx_total_len > eavb_rx_last_len){
+            cur_len = eavb_rx_total_len - eavb_rx_last_len;
+            qavb_diag->eavb_rx_last_len = eavb_rx_total_len;
+            EAVB_RX_DIAG_CHECK(qavb_diag, EAVB_RX_PKT_INCOMING, 1, "hdr 0x%08x, rx rate %lu bytes/sec, recv %lu bytes, null data %d times", \
+                qavb_diag->hdr, cur_len, eavb_rx_total_len, eavb_null_data_cnt);
+            if (gEavbDiagRxKpiEnable){
+                flag = 1;
+                break;
+            }
+        }else{
+            EAVB_RX_DIAG_CHECK(qavb_diag, EAVB_RX_PKT_INCOMING, 0, "hdr 0x%08x, rx rate %lu bytes/sec, recv %lu bytes, null data %d times", \
+                qavb_diag->hdr, cur_len, eavb_rx_total_len, eavb_null_data_cnt);
+        }
+        if(qavb_diag->eavb_rx_check_cnt % EAVB_RX_CHECK_INTERVAL == 0){
+            qavb_diag->eavb_rx_check_cnt = 0;
+            flag = 1;
+            break;
+        }
+    }while(0);
+
+    if(flag)
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "hdr 0x%08x, rx rate %lu bytes/sec, recv %lu bytes, null data %d times", \
+            qavb_diag->hdr, cur_len, eavb_rx_total_len, eavb_null_data_cnt);
+}
+
+void eavb_timer_create(struct eavb_diag *qavb_diag)
+{
+    struct epoll_event event;
+    struct itimerspec its;
+    int epfd, tfd = -1;
+    int ret = -1;
+
+    EavbEntry
+
+    epfd = qavb_diag->monitor_thread.tfd;
+    if(!epfd){
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "tfd is invalid");
+        return;
+    }
+
+    its.it_value.tv_sec = 1;
+    its.it_value.tv_nsec = 0;
+    its.it_interval.tv_sec = 1;
+    its.it_interval.tv_nsec = 0;
+
+    tfd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+    if(tfd == -1){
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "create tfd failure");
+        return;
+    }
+    event.data.fd = tfd;
+    event.events = EPOLLIN | EPOLLET;
+    ret = epoll_ctl(epfd, EPOLL_CTL_ADD, tfd, &event);
+    if(ret){
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "eventfd add failure");
+        return;
+    }
+    ret = timerfd_settime(tfd, 0, &its, NULL);
+    if(ret != 0){
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "timerfd set time failure, ret %d", ret);
+    }
+    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb_timer_create: it_value: tv_sec %lu tv_nsec %lu, it_interval: tv_sec %lu tv_nsec %lu", \
+        its.it_value.tv_sec, its.it_value.tv_nsec, its.it_interval.tv_sec, its.it_interval.tv_nsec);
+    EavbExit
+}
+
+
+void *eavb_monitor_thread(void *diag)
+{
+    struct eavb_diag *qavb_diag = (struct eavb_diag*)diag;
+    int i, ret = 0;
+    struct epoll_event *events;
+    int epfd = qavb_diag->monitor_thread.tfd;
+    int nfds = -1;
+    u_int64_t evt;
+
+    EavbEntry
+
+    events = malloc(sizeof(struct epoll_event) * MAX_EVENTS_SIZE);
+    if(!events){
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "alloc event failure.");
+        return NULL;
+    }
+
+    for(;;){
+        nfds = epoll_wait(epfd, events, MAX_EVENTS_SIZE, 1000);
+        for(i = 0; i < nfds; i++){
+            if(events[i].events & EPOLLIN){
+                EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_DEBUG, "got event from fd %d", events[i].data.fd);
+                ret = read(events[i].data.fd, &evt, sizeof(evt));
+                if(ret < 0){
+                    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "fail to read fd %d", events[i].data.fd);
+                    continue;
+                }
+                if (evt == EAVB_EVT_THREAD_CLOSE){
+                    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "close eavb monitor thread");
+                    goto exit;
+                }
+                eavb_rx_stat(diag);
+            }else{
+                EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "unexpected event: fd %d, events 0x%08x", events[i].data.fd, events[i].events);
+            }
+        }
+    }
+exit:
+    free(events);
+    EavbExit
+    pthread_exit(NULL);
+    return NULL;
+}
+
+void eavb_rx_stat_monitor_attach(struct eavb_diag* qavb_diag)
+{
+    int ret = 0;
+    int epfd = -1;
+    EavbEntry
+
+    if(!qavb_diag)
+        return;
+
+    epfd = epoll_create1(EPOLL_CLOEXEC);
+    if(epfd == -1){
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "epoll_create1 tfd got failure");
+        return;
+    }
+    qavb_diag->monitor_thread.tfd = epfd;
+
+    ret = pthread_create(&qavb_diag->monitor_thread.thread_id, NULL, eavb_monitor_thread, (void *)qavb_diag);
+    if(ret != 0){
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "create eavb monitor thread failure, ret %d", ret);
+        return;
+    }
+    gEavbDiagRxKpiEnable = eavb_rx_kpi_cfg_read();
+    eavb_timer_create(qavb_diag);
+    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb rx state entry: tfd %d, gEavbDiagRxKpiEnable %d", epfd, gEavbDiagRxKpiEnable);
+    EavbExit
+    return;
+}
+
+void eavb_rx_stat_monitor_detach(struct eavb_diag* qavb_diag)
+{
+    int ret = 0;
+    pthread_t thread_id;
+    EavbEntry
+
+    if(!qavb_diag)
+        return;
+    eavb_event_send(qavb_diag->monitor_thread.tfd, EAVB_EVT_THREAD_CLOSE);
+    thread_id = qavb_diag->monitor_thread.thread_id;
+    if(thread_id != -1){
+        ret = pthread_join(thread_id, NULL);
+        if(ret){
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "monitor thread pthread_join fail, ret %d", ret);
+        }
+    }
+    EavbExit
+    return;
+}
 
 
 int eavb_thread_create(struct eavb_diag* qavb_diag)
@@ -336,7 +585,7 @@ int eavb_thread_create(struct eavb_diag* qavb_diag)
     int rc;
     ret = pthread_create(&qavb_diag->diag_thread.thread_id, NULL, eavb_main_thread, (void *)qavb_diag);
     if(ret != 0){
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "create thread failure, ret %d", ret);
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "create eavb diag thread failure, ret %d", ret);
         goto error;
     }
     ret = pthread_getschedparam(qavb_diag->diag_thread.thread_id, &policy, &param);
@@ -358,11 +607,11 @@ int eavb_thread_destroy(struct eavb_diag* qavb_diag)
     pthread_t thread_id = qavb_diag->diag_thread.thread_id;
     EavbEntry
 
-    eavb_event_send(qavb_diag, EAVB_EVT_THREAD_CLOSE);
+    eavb_event_send(qavb_diag->diag_thread.epfd, EAVB_EVT_THREAD_CLOSE);
     if(thread_id != -1){
         ret = pthread_join(thread_id, NULL);
         if(ret){
-            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "pthread_join fail, ret %d", ret);
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "diag thread pthread_join fail, ret %d", ret);
         }
     }
 
@@ -429,12 +678,10 @@ void eavb_diag_init(char* cfgfilepath, qavb_handler* hdr)
     struct eavb_diag *qavb_diag = NULL;
     int found = 0;
     eavb_rx_union* p_union, *p_next = NULL;
+    eavb_dump_cfg *pEavbDumpCfg = &gEavbDumpCfg[0];
+    int nCfgCnt = sizeof(gEavbDumpCfg) / sizeof(gEavbDumpCfg[0]);
 
     EavbEntry
-
-    if(eavb_diag_size_get(&gEavbDiagSize)){
-        return;
-    }
 
     EAVB_LOCK(&qavb_stream_diag_mutex);
     for(j=0; j< EAVB_MAX_STREAM_COUNT; j++) {
@@ -461,25 +708,76 @@ void eavb_diag_init(char* cfgfilepath, qavb_handler* hdr)
 
     qavb_diag->hdr = *hdr;
 
-    filename = eavb_file_name_get(cfgfilepath);
-    strlcpy(targetFilePath, DEFAULT_RAW_DATA_PATH, sizeof(targetFilePath)-1);
-    strlcat(targetFilePath, filename, sizeof(targetFilePath));
-    strlcat(targetFilePath, ".raw", sizeof(targetFilePath));
-    targetFilePath[sizeof(targetFilePath) - 1] = '\0';
+    eavb_rx_stat_monitor_attach(qavb_diag);
 
-    qavb_diag->file_info.fp = fopen(targetFilePath, "wb");
-    if(!qavb_diag->file_info.fp){
-        /*try the second path*/
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "fail to open the default path %s, try the second path.", targetFilePath);
-        memset(targetFilePath, 0, sizeof(targetFilePath));
-        strlcpy(targetFilePath, DEFAULT_RAW_DATA_SECOND_PATH, sizeof(targetFilePath)-1);
+    if(eavb_diag_size_get(qavb_diag)){
+        /*read cfg for dump size*/
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "start read eavb dump cfg");
+        filename = eavb_file_name_get(cfgfilepath);
+        if(!filename){
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "error: invalide filename");
+            qavb_diag->eavb_dump_size = 0;
+            qavb_diag->eavb_dump_enable = 0;
+            return;
+        }
+        found = 0;
+        for(i = 0; i< nCfgCnt; i++){
+            if(!strcmp(pEavbDumpCfg[i].cfgFileName, filename)){
+                EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb dump file size %d, target path %s, enable %d",
+                    pEavbDumpCfg[i].dumpSize, pEavbDumpCfg[i].targetPath, pEavbDumpCfg[i].enable);
+                found = 1;
+                qavb_diag->eavb_dump_size = pEavbDumpCfg[i].dumpSize;
+                qavb_diag->eavb_dump_enable = pEavbDumpCfg[i].enable;
+                break;
+            }
+        }
+        if(!found){
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "error: no cfg for %s", filename);
+            qavb_diag->eavb_dump_size = 0;
+            qavb_diag->eavb_dump_enable = 0;
+            return;
+        }
+        strlcpy(targetFilePath, pEavbDumpCfg[i].targetPath, sizeof(targetFilePath)-1);
         strlcat(targetFilePath, filename, sizeof(targetFilePath));
         strlcat(targetFilePath, ".raw", sizeof(targetFilePath));
         targetFilePath[sizeof(targetFilePath) - 1] = '\0';
         qavb_diag->file_info.fp = fopen(targetFilePath, "wb");
         if(!qavb_diag->file_info.fp){
-            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "fail to open the second path %s", targetFilePath);
-            goto error1;
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "fail to open the path %s", targetFilePath);
+            qavb_diag->eavb_dump_size = 0;
+            qavb_diag->eavb_dump_enable = 0;
+            return;
+        }
+    }else{
+        /*use eavb file size*/
+        if(!qavb_diag->eavb_dump_size){
+            qavb_diag->eavb_dump_enable = 0;
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "disable eavb dump");
+            return;
+        }
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "use customer eavb dump file size %d", qavb_diag->eavb_dump_size);
+        filename = eavb_file_name_get(cfgfilepath);
+        strlcpy(targetFilePath, DEFAULT_RAW_DATA_PATH, sizeof(targetFilePath)-1);
+        strlcat(targetFilePath, filename, sizeof(targetFilePath));
+        strlcat(targetFilePath, ".raw", sizeof(targetFilePath));
+        targetFilePath[sizeof(targetFilePath) - 1] = '\0';
+
+        qavb_diag->file_info.fp = fopen(targetFilePath, "wb");
+        if(!qavb_diag->file_info.fp){
+            /*try the second path*/
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "fail to open the default path %s, try the second path.", targetFilePath);
+            memset(targetFilePath, 0, sizeof(targetFilePath));
+            strlcpy(targetFilePath, DEFAULT_RAW_DATA_SECOND_PATH, sizeof(targetFilePath)-1);
+            strlcat(targetFilePath, filename, sizeof(targetFilePath));
+            strlcat(targetFilePath, ".raw", sizeof(targetFilePath));
+            targetFilePath[sizeof(targetFilePath) - 1] = '\0';
+            qavb_diag->file_info.fp = fopen(targetFilePath, "wb");
+            if(!qavb_diag->file_info.fp){
+                EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "fail to open the second path %s", targetFilePath);
+                qavb_diag->eavb_dump_size = 0;
+                qavb_diag->eavb_dump_enable = 0;
+                return;
+            }
         }
     }
 
@@ -501,7 +799,7 @@ void eavb_diag_init(char* cfgfilepath, qavb_handler* hdr)
     /*create epoll event*/
     epfd = epoll_create1(EPOLL_CLOEXEC);
     if(epfd == -1){
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "epoll_create1 got failure");
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "epoll_create1 epfd got failure");
         goto error2;
     }
     qavb_diag->diag_thread.epfd = epfd;
@@ -516,8 +814,8 @@ void eavb_diag_init(char* cfgfilepath, qavb_handler* hdr)
 
     /*set eavb rx status */
     qavb_diag->eavb_rx_state = EAVB_STATUS_RUN;
-    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag init successfully, qavb_diag %p, streamCtx 0x%08x, epfd %d, targetFilePath %s", \
-                 qavb_diag, qavb_diag->hdr.streamCtx, epfd, targetFilePath);
+    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag init successfully, qavb_diag %p, streamCtx 0x%08x, epfd %d, tfd %d, targetFilePath %s", \
+                 qavb_diag, qavb_diag->hdr.streamCtx, qavb_diag->diag_thread.epfd , qavb_diag->monitor_thread.tfd, targetFilePath);
 
     EavbExit
     return;
@@ -534,6 +832,7 @@ error2:
     EAVB_UNLOCK(&qavb_diag->rx_pool.rx_pool_lock);
     EAVB_DESTROY(&qavb_diag->rx_pool.rx_pool_lock);
 error1:
+    eavb_rx_stat_monitor_detach(qavb_diag);
     free(qavb_diag);
     qavb_diag = NULL;
     qavb_stream_diag[j] = NULL;
@@ -560,11 +859,6 @@ void eavb_diag_deinit(qavb_handler* hdr)
     int i, found = 0;
     EavbEntry
 
-    if(!gEavbDiagEnable){
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag disabled, size is %d in path %s", gEavbDiagSize, EAVB_DIAG_SIZE_FILE);
-        return;
-    }
-
     EAVB_LOCK(&qavb_stream_diag_mutex);
     for(i=0; i < EAVB_MAX_STREAM_COUNT; i++) {
         qavb_diag = qavb_stream_diag[i];
@@ -584,9 +878,15 @@ void eavb_diag_deinit(qavb_handler* hdr)
     qavb_stream_diag[i] = 0;
     EAVB_UNLOCK(&qavb_stream_diag_mutex);
 
+    eavb_rx_stat_monitor_detach(qavb_diag);
+
+    if(!qavb_diag->eavb_dump_enable){
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag %p disabled", qavb_diag);
+        goto exit;
+    }
     /*wait for eavb rx complete*/
     qavb_diag->eavb_rx_state = EAVB_STATUS_RX_STOPPING;
-    eavb_event_send(qavb_diag, EAVB_EVT_RX);
+    eavb_event_send(qavb_diag->diag_thread.epfd, EAVB_EVT_RX);
     while(qavb_diag->eavb_rx_state != EAVB_STATUS_RX_STOPPED){
         usleep(1000);
     }
@@ -627,9 +927,9 @@ void eavb_diag_deinit(qavb_handler* hdr)
 
     /*close dump file*/
     fclose(qavb_diag->file_info.fp);
+exit:
     free(qavb_diag);
     qavb_diag = NULL;
-
     EavbExit
     return;
 }

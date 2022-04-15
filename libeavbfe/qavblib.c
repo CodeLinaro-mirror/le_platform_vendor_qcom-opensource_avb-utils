@@ -221,13 +221,10 @@ int qavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
     if (0 == ret) {
         buff->hdr = req.data.hdr;
 #if EAVB_DIAG_ENABLE
-        if (req.received){
-            eavb_diag_rx_handle(hdr, buff->pbuf, req.received);
-            EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_DEBUG, "%s, hdr 0x%08x, recv len %d, req.data.pbuf %p, req.data %p, rbuff->pbuf %p, ret %d", \
+        eavb_diag_rx_handle(hdr, buff->pbuf, req.received);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_DEBUG, "%s, hdr 0x%08x, recv len %d, req.data.pbuf %p, req.data %p, rbuff->pbuf %p, ret %d", \
             __func__, req.hdr, req.received, req.data.pbuf, req.data, buff->pbuf, ret);
-        }
 #endif
-
         return req.received;
     }
     else {
