@@ -1,6 +1,6 @@
 /*
-Copyright (c) 2021 Qualcomm Innovation Center, Inc. All rights reserved.
- 
+Copyright (c) 2021-2023 Qualcomm Innovation Center, Inc. All rights reserved.
+
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the
 disclaimer below) provided that the following conditions are met:
@@ -34,6 +34,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #ifndef __EAVB_LOG_H__
 #define __EAVB_LOG_H__
+#include <syslog.h>
 
 #define EAVB_VERBOSE_OFF                                 (100)
 #define EAVB_VERBOSE_ERROR                               (1  )
@@ -48,8 +49,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define log_dbg(loglevel, module, msg, ...)                                          \
     do{                                                                              \
         if(loglevel <= EAVB_DEBUG_DEFAULT){                                          \
-            fprintf(stdout, ""module": "msg"\n", ##__VA_ARGS__),                     \
-            fflush(stdout);                                                          \
+            if (loglevel < EAVB_DEBUG_DEFAULT){                                      \
+                printOL(""module": "msg"\n", ##__VA_ARGS__);                         \
+            }                                                                        \
+            syslog(LOG_INFO, ""module": "msg"\n", ##__VA_ARGS__);                    \
         }                                                                            \
     }while(0)
 
@@ -57,14 +60,16 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define log_error(loglevel, module, msg, ...)                                        \
     do{                                                                              \
         if(loglevel <= EAVB_DEBUG_DEFAULT){                                          \
+            if (loglevel < EAVB_DEBUG_DEFAULT){                                      \
+                printOL(""module": "msg"\n", ##__VA_ARGS__);                         \
+            }                                                                        \
             if(errno > 0){                                                           \
-                fprintf(stderr, ""module": [ERROR](%s:%d)"msg" [%s:%d]\n",           \
+                syslog(LOG_ERR, ""module": [ERROR](%s:%d) "msg" [%s:%d]\n",          \
                     __FUNCTION__, __LINE__, ##__VA_ARGS__, strerror(errno), errno);  \
             }else{                                                                   \
-                fprintf(stderr, ""module": [ERROR](%s:%d)"msg"\n",                   \
+                syslog(LOG_ERR, ""module": [ERROR](%s:%d) "msg"\n",                  \
                     __FUNCTION__, __LINE__, ##__VA_ARGS__);                          \
             }                                                                        \
-            fflush(stdout);                                                          \
         }                                                                            \
     }while(0)
 
@@ -72,6 +77,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define EAVB_FE_PRINTF(loglevel, module, msg, ...)                                   \
     do{                                                                              \
         if(loglevel <= EAVB_VERBOSE_ERROR ){                                         \
+            printOL(""module": "msg"\n", ##__VA_ARGS__);                             \
             log_error(loglevel, module, msg, ##__VA_ARGS__);                         \
         }else{                                                                       \
             log_dbg(loglevel, module, msg, ##__VA_ARGS__);                           \
@@ -84,6 +90,12 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #define EAVB_FE_DIAG_PRINTF(loglevel, msg, ...)                                      \
         EAVB_FE_PRINTF(loglevel, "EAVB DIAG", msg, ##__VA_ARGS__)
+
+#define EAVB_FE_RX_PRINTF(loglevel, msg, ...)                                        \
+        EAVB_FE_PRINTF(loglevel, "EAVB RX", msg, ##__VA_ARGS__)
+
+#define EAVB_FE_PTP_PRINTF(loglevel, msg, ...)                                       \
+        EAVB_FE_PRINTF(loglevel, "EAVB PTP", msg, ##__VA_ARGS__)
 
 #define EavbEntry                                                                    \
         log_dbg(EAVB_VERBOSE_NOTICE, "EAVB", "==> %s", __FUNCTION__);

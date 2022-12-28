@@ -24,13 +24,18 @@
  * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
  * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ 
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+
+ * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 #ifndef __QAVB_LIB_H__
 #define __QAVB_LIB_H__
 
 #include "eavb_shared.h"
-#include "eavblog.h"
+#include "eavb_log.h"
 
 
 /**
@@ -125,5 +130,8 @@ int qavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff);
 
 int qavb_receive_done(int fd, qavb_handler* hdr, qavb_buf* buff);
 
+int qavb_receive_pause(int fd, qavb_handler* hdr);
+
+int qavb_receive_unpause(int fd, qavb_handler* hdr);
 
 #endif /*__QAVB_LIB_H__*/
