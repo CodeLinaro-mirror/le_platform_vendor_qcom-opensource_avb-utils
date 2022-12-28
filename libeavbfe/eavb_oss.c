@@ -1,0 +1,107 @@
+/*
+* Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
+#include "eavb_internal.h"
+#include <stdarg.h>
+
+extern eavb_ptp_status gptpStatus;
+
+
+int msleep(long msec)
+{
+    struct timespec ts;
+    int res;
+
+    if (msec < 0) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    ts.tv_sec = msec / 1000;
+    ts.tv_nsec = (msec % 1000) * 1000000;
+
+    do {
+        res = nanosleep(&ts, &ts);
+    } while (res && errno == EINTR);
+
+    return res;
+}
+
+
+
+
+void timespec_add_us(struct timespec* ts, uint32_t us)
+{
+    u_int64_t ns = (uint64_t)ts->tv_nsec + (u_int64_t)((uint64_t)1000 * (us % 1000000));
+    if (ns > 1000000000ULL) {
+        ts->tv_nsec = (long)(ns - 1000000000ULL);
+        ts->tv_sec += (us / 1000000) + 1;
+    }
+    else {
+        ts->tv_nsec = ns;
+        ts->tv_sec += us / 1000000;
+    }
+}
+
+
+
+
+int printOL(const char* fmt, ...)
+{
+    int fd = -1;
+    int ret = 0;
+    va_list args;
+    char buf[KPI_MARKER_MAX_LEN] = { 0 };
+#ifdef USE_GPTP
+    char timestamp[MAX_STR_PTP_TIMESTAMP_LEN] = { 0 };
+
+    if (gptpStatus == EAVB_PTP_INIT_SUCCESS) {
+        snprintf(timestamp, MAX_STR_PTP_TIMESTAMP_LEN, "[%s]", eavb_get_cur_ptp_time());
+        va_start(args, timestamp);
+        vsnprintf(buf, KPI_MARKER_MAX_LEN - 1, timestamp, args);
+        va_end(args);
+    }
+#endif
+    if (fmt) {
+        va_start(args, fmt);
+        vsnprintf(buf + strlen(buf), KPI_MARKER_MAX_LEN - strlen(buf) - 1, fmt, args);
+        va_end(args);
+    }
+
+    fd = open("/dev/mpm", O_WRONLY);
+    if (fd < 0) {
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "open device mpm failure");
+        return -1;
+    }
+    ret = write(fd, buf, strlen(buf));
+    close(fd);
+    return ret;
+}
+
+
+
+
+void signal_init(eavb_signal* signal)
+{
+    if(!signal)
+        return;
+    EAVB_LOCK_INIT(&signal->eavb_signal_lock);
+    pthread_condattr_init(&signal->eavb_signal_cattr);
+    pthread_condattr_setclock(&signal->eavb_signal_cattr, CLOCK_MONOTONIC);
+    pthread_cond_init(&signal->eavb_signal_cond, &signal->eavb_signal_cattr);
+}
+
+
+
+
+void signal_deinit(eavb_signal* signal)
+{
+    if(!signal)
+        return;
+    pthread_cond_destroy(&signal->eavb_signal_cond);
+    EAVB_DESTROY(&signal->eavb_signal_lock);
+    pthread_condattr_destroy(&signal->eavb_signal_cattr);
+}
+

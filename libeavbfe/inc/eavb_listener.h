@@ -1,0 +1,155 @@
+/*
+* Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
+#ifndef __QAVB_MAIN_H__
+#define __QAVB_MAIN_H__
+#include <stdbool.h>
+#include <sys/queue.h>
+#include "qavblib.h"
+
+#define EAVB_MAX_STREAM_COUNT          ( 8    )
+#define EAVB_RX_POOL_INIT_SIZE         ( 1000 )
+#define MAX_EVENTS_SIZE                ( 1024 )
+#define EAVB_RX_DRAIN_TIMEOUT          ( 60 )
+
+
+#define EAVB_LSMGR_GET(_hdr, _qavb_lsmgr)                                                           \
+    do{                                                                                           \
+        int found = 0;                                                                            \
+        for(int i=0; i < EAVB_MAX_STREAM_COUNT; i++) {                                            \
+            _qavb_lsmgr = qavb_stream_mgr[i];                                                     \
+            if(_qavb_lsmgr){                                                                       \
+                if (_qavb_lsmgr->hdr.streamCtx == _hdr->streamCtx){                                \
+                    found = 1;                                                                    \
+                    break;                                                                        \
+                }                                                                                 \
+            }                                                                                     \
+        }                                                                                         \
+        if(!found){                                                                               \
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "not fond, qavb_diag %p, streamCtx %p", _qavb_lsmgr, _hdr->streamCtx); \
+            _qavb_lsmgr = NULL;                                                                    \
+        }                                                                                         \
+    }while(0);
+
+#define TAILQ_FOREACH_WALK(var, head, field, tvar)                                                \
+    for ((var) = TAILQ_FIRST((head));                                                             \
+        (var) && ((tvar) = TAILQ_NEXT((var), field), 1);                                          \
+        (var) = (tvar))
+
+typedef enum {
+    EAVB_EVT_NONE = 0,
+    EAVB_EVT_RX,
+    EAVB_EVT_THREAD_CLOSE,
+}eavb_evt;
+
+typedef enum {
+    EAVB_STATUS_RUN = 0,
+    EAVB_STATUS_RX_STOPPING,
+    EAVB_STATUS_RX_STOPPED,
+    EAVB_STATUS_RX_PAUSING,
+    EAVB_STATUS_RX_PAUSED,
+}eavb_rx_status;
+
+typedef struct _eavb_data {
+    u_int8_t *data;
+    u_int32_t datalen;
+}eavb_data;
+
+typedef struct _eavb_rx_entry{
+    TAILQ_ENTRY(_eavb_rx_entry) rx_elem;
+    eavb_data elem;
+} eavb_rx_entry;
+
+typedef struct _eavb_rx_union {
+    union {
+        eavb_rx_entry rx_entry;
+        struct _eavb_rx_union* next;
+    };
+} eavb_rx_union;
+
+typedef struct _eavb_signal {
+    pthread_mutex_t eavb_signal_lock;
+    pthread_cond_t eavb_signal_cond;
+    pthread_condattr_t eavb_signal_cattr;
+} eavb_signal;
+
+/*live stream manager*/
+struct eavb_lsmgr{
+    int fd;
+    void *eavb_addr;
+    struct eavb_ioctl_hdr hdr;
+    enum stream_mapping_type mapping_type;
+    u_int32_t wakeup_period_us;
+    u_int32_t payload_size;
+    qavb_buf* buff;
+    u_int32_t received;
+    struct {
+        eavb_rx_union* free_entry_list;
+        pthread_mutex_t rx_pool_lock;
+    }rx_pool;
+    pthread_mutex_t eavb_rx_queue_lock;
+    TAILQ_HEAD(, _eavb_rx_entry) eavb_rx_list;
+    u_int32_t eavb_rx_pkts;
+    u_int32_t eavb_rx_flush_pkts;
+    eavb_rx_status eavb_rx_state;
+    eavb_rx_status eavb_rx_diag_state;
+    struct{
+        FILE *fp;
+        u_int32_t cur_data_written;
+    }file_info;
+    struct {
+        pthread_t thread_id;
+        int epfd;
+        int tfd;
+        eavb_signal close_sig;
+    }monitor_thread;
+    struct {
+        pthread_t thread_id;
+        int epfd;
+        eavb_signal close_sig;
+    }diag_thread;
+    struct {
+        pthread_t thread_id;
+        int epfd;
+        int tfd;
+        eavb_signal receive_sig;
+        eavb_signal close_sig;
+    }receive_thread;
+    u_int32_t eavb_dump_size;
+    u_int32_t eavb_dump_enable;
+    u_int64_t eavb_rx_last_len;
+    u_int64_t eavb_rx_total_len;
+    u_int32_t eavb_null_data_cnt;
+    u_int32_t eavb_rx_drain_receive_timeout;
+    u_int64_t eavb_rx_drain_last_len;
+    u_int64_t eavb_rx_drain_total_len;
+    u_int32_t eavb_rx_drain_cnt;
+    u_int32_t eavb_rx_drain_cnt_timeout;
+    u_int32_t eavb_rx_check_cnt;
+    u_int32_t eavb_rx_diag;
+    u_int32_t eavb_new_dump;
+    bool is_first_rx_pkt;
+    bool is_first_rx_drain_pkt;
+};
+
+
+
+void eavb_stream_mgr_init(int fd, char* cfgfilepath, qavb_handler* hdr);
+void eavb_stream_mgr_deinit(qavb_handler* hdr);
+void eavb_rx_entry_free(struct eavb_lsmgr* qavb_lsmgr, eavb_rx_entry * rx_entry);
+eavb_rx_entry* eavb_rx_entry_alloc(struct eavb_lsmgr* qavb_lsmgr);
+void eavb_event_send(int epfd, u_int64_t evt);
+int eavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff);
+void eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info);
+int eavb_rx_process(struct eavb_lsmgr *qavb_lsmgr);
+int eavb_receive_stop(int fd, qavb_handler* hdr);
+void eavb_receive_pause_internal(struct eavb_lsmgr *qavb_lsmgr);
+int eavb_receive_unpause(int fd, qavb_handler* hdr);
+int eavb_receive_pause(int fd, qavb_handler* hdr);
+int eavb_rx_entry_attach(struct eavb_lsmgr* qavb_lsmgr);
+int eavb_receive_done_ioctl(int fd, qavb_handler* hdr, qavb_buf* buff);
+#endif
+
+
