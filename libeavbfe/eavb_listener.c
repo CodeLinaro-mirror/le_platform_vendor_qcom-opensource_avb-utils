@@ -53,9 +53,12 @@ void eavb_rx_flush(struct eavb_lsmgr *qavb_lsmgr)
         eavb_rx_flush_pkts++;
         EAVB_UNLOCK(&qavb_lsmgr->eavb_rx_queue_lock);
         if ((eavb_entry->elem.data) && (eavb_entry->elem.datalen)){
+            qavb_lsmgr->eavb_rx_stale_total_len += eavb_entry->elem.datalen;
+            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_WARNING, "Packets dropped, reason: flush, len %d, ts %llu", eavb_entry->elem.datalen, eavb_entry->elem.ptp_timestamp_ns);
             free(eavb_entry->elem.data);
             eavb_entry->elem.data = NULL;
             eavb_entry->elem.datalen = 0;
+            eavb_entry->elem.ptp_timestamp_ns = 0;
         }else{
             EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "invalid element, data %p, datalen %d, eavb_rx_pkts %d",    \
                     eavb_entry->elem.data, eavb_entry->elem.datalen, qavb_lsmgr->eavb_rx_pkts);
@@ -72,12 +75,15 @@ void eavb_rx_flush(struct eavb_lsmgr *qavb_lsmgr)
 
 
 
-int eavb_rx_process(struct eavb_lsmgr *qavb_lsmgr)
+int eavb_rx_process(struct eavb_lsmgr* qavb_lsmgr)
 {
     int received = 0;
     eavb_rx_entry* eavb_entry = NULL;
     int total_len = qavb_lsmgr->payload_size;
     char* pbuf = qavb_lsmgr->buff->pbuf;
+#ifdef USE_GPTP
+    u_int64_t ptp_timestamp_ns, cur_ptp_timestamp_ns, delta_ns = 0;
+#endif
 
     EAVB_LOCK(&qavb_lsmgr->eavb_rx_queue_lock);
     while (!TAILQ_EMPTY(&qavb_lsmgr->eavb_rx_list)) {
@@ -88,19 +94,40 @@ int eavb_rx_process(struct eavb_lsmgr *qavb_lsmgr)
         TAILQ_REMOVE(&qavb_lsmgr->eavb_rx_list, eavb_entry, rx_elem);
         qavb_lsmgr->eavb_rx_pkts--;
         EAVB_UNLOCK(&qavb_lsmgr->eavb_rx_queue_lock);
-        if ((eavb_entry->elem.data) && (eavb_entry->elem.datalen)) {
-            received += eavb_entry->elem.datalen;
-            memcpy(pbuf, eavb_entry->elem.data, eavb_entry->elem.datalen);
-            pbuf += eavb_entry->elem.datalen;
-            free(eavb_entry->elem.data);
-            eavb_entry->elem.data = NULL;
-            eavb_entry->elem.datalen = 0;
-        }
-        else {
-            qavb_lsmgr->received = 0;
-            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "invalid element, data %p, datalen %d, eavb_rx_pkts %d", \
-                eavb_entry->elem.data, eavb_entry->elem.datalen, qavb_lsmgr->eavb_rx_pkts);
-        }
+        do {
+#ifdef USE_GPTP
+            ptp_timestamp_ns = eavb_entry->elem.ptp_timestamp_ns;
+            if ((qavb_lsmgr->max_stale_ns) && (ptp_timestamp_ns)) {
+                cur_ptp_timestamp_ns = eavb_avtp_timestamp_ns();
+                delta_ns = cur_ptp_timestamp_ns - ptp_timestamp_ns;
+                /*stale old packets*/
+                if (delta_ns > qavb_lsmgr->max_stale_ns) {
+                    qavb_lsmgr->eavb_rx_stale_total_len += eavb_entry->elem.datalen;
+                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_WARNING, "Packets dropped, reason: stale, current ptp ts %llu, ptp ts %llu, delta %llu, len %d, ts %llu",
+                                             cur_ptp_timestamp_ns, ptp_timestamp_ns, delta_ns, eavb_entry->elem.datalen, eavb_entry->elem.ptp_timestamp_ns );
+                    free(eavb_entry->elem.data);
+                    eavb_entry->elem.data = NULL;
+                    eavb_entry->elem.datalen = 0;
+                    eavb_entry->elem.ptp_timestamp_ns = 0;
+                    break;
+                }
+            }
+#endif
+            if ((eavb_entry->elem.data) && (eavb_entry->elem.datalen)) {
+                received += eavb_entry->elem.datalen;
+                memcpy(pbuf, eavb_entry->elem.data, eavb_entry->elem.datalen);
+                pbuf += eavb_entry->elem.datalen;
+                free(eavb_entry->elem.data);
+                eavb_entry->elem.data = NULL;
+                eavb_entry->elem.datalen = 0;
+                eavb_entry->elem.ptp_timestamp_ns = 0;
+            }
+            else {
+                qavb_lsmgr->received = 0;
+                EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "invalid element, data %p, datalen %d, eavb_rx_pkts %d", \
+                    eavb_entry->elem.data, eavb_entry->elem.datalen, qavb_lsmgr->eavb_rx_pkts);
+            }
+        } while (0);
         eavb_rx_entry_free(qavb_lsmgr, eavb_entry);
         EAVB_LOCK(&qavb_lsmgr->eavb_rx_queue_lock);
     }
@@ -267,12 +294,25 @@ int eavb_receive_pause(int fd, qavb_handler* hdr)
 }
 
 
+int eavb_receive_unpause_internal(struct eavb_lsmgr *qavb_lsmgr)
+{
+    int paused = 0;
+    int retry = 5;
+    EavbEntry
+    if (qavb_lsmgr->eavb_rx_state != EAVB_STATUS_RX_PAUSED)
+        return -1;
+
+    qavb_lsmgr->eavb_rx_state = EAVB_STATUS_RUN;
+    EavbExit
+    return 0;
+}
+
 
 
 int eavb_receive_unpause(int fd, qavb_handler* hdr)
 {
     struct eavb_lsmgr* qavb_lsmgr = NULL;
-
+    int rc = 0;
     EavbEntry
     EAVB_LSMGR_GET(hdr, qavb_lsmgr);
     if (!qavb_lsmgr) {
@@ -280,13 +320,9 @@ int eavb_receive_unpause(int fd, qavb_handler* hdr)
         return -1;
     }
 
-    if (qavb_lsmgr->eavb_rx_state != EAVB_STATUS_RX_PAUSED)
-        return -1;
-
-    qavb_lsmgr->eavb_rx_state = EAVB_STATUS_RUN;
-
-    return 0;
+    rc = eavb_receive_unpause_internal(qavb_lsmgr);
     EavbExit
+    return rc;
 }
 
 
@@ -469,7 +505,8 @@ void eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
     qavb_lsmgr->payload_size = info->max_buffer_size * info->pkts_per_wake;
     qavb_lsmgr->wakeup_period_us = info->wakeup_period_us;
     qavb_lsmgr->eavb_addr = mmap(NULL, qavb_lsmgr->payload_size, PROT_READ | PROT_WRITE, MAP_SHARED, qavb_lsmgr->fd, 0);
-    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb_addr %p, payload size %d, stream type %d, wakeup_period_us %d", qavb_lsmgr->eavb_addr, qavb_lsmgr->payload_size, qavb_lsmgr->mapping_type, info->wakeup_period_us);
+    qavb_lsmgr->max_stale_ns = EAVB_MAX_STALE_MS * 1000 * 1000;
+    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb_addr %p, payload size %d, stream type %d, wakeup_period_us %d, max_stale_ns %d", qavb_lsmgr->eavb_addr, qavb_lsmgr->payload_size, qavb_lsmgr->mapping_type, qavb_lsmgr->wakeup_period_us, qavb_lsmgr->max_stale_ns);
 
     if (qavb_lsmgr->mapping_type == PCM) {
         ret = eavb_rx_entry_attach(qavb_lsmgr);
@@ -548,6 +585,9 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
                 }
                 pentry->elem.data = raw_data;
                 pentry->elem.datalen = len;
+#ifdef USE_GPTP
+                pentry->elem.ptp_timestamp_ns = eavb_avtp_timestamp_ns();
+#endif
                 EAVB_LOCK(&qavb_lsmgr->eavb_rx_queue_lock);
                 TAILQ_INSERT_TAIL(&qavb_lsmgr->eavb_rx_list, pentry, rx_elem);
                 qavb_lsmgr->eavb_rx_pkts++;
@@ -917,6 +957,7 @@ void eavb_stream_mgr_deinit(qavb_handler* hdr)
                 free(p_entry->elem.data);
                 p_entry->elem.data = NULL;
                 p_entry->elem.datalen = 0;
+                p_entry->elem.ptp_timestamp_ns = 0;
             }
             eavb_rx_entry_free(qavb_lsmgr, p_entry);
         }
@@ -948,7 +989,7 @@ void eavb_stream_mgr_deinit(qavb_handler* hdr)
     /*close dump file*/
     if ((qavb_lsmgr->eavb_dump_enable) && (qavb_lsmgr->eavb_dump_size))
         fclose(qavb_lsmgr->file_info.fp);
-exit:
+
     free(qavb_lsmgr);
     qavb_lsmgr = NULL;
 #ifdef USE_GPTP
