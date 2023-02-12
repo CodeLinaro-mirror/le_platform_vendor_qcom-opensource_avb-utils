@@ -54,6 +54,9 @@ int printOL(const char* fmt, ...)
     int ret = 0;
     va_list args;
     char buf[KPI_MARKER_MAX_LEN] = { 0 };
+    static int error = 0;
+
+    if(error) return -1;
 #ifdef USE_GPTP
     char timestamp[MAX_STR_PTP_TIMESTAMP_LEN] = { 0 };
 
@@ -72,6 +75,7 @@ int printOL(const char* fmt, ...)
 
     fd = open("/dev/mpm", O_WRONLY);
     if (fd < 0) {
+        error = -1;
         EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "open device mpm failure");
         return -1;
     }

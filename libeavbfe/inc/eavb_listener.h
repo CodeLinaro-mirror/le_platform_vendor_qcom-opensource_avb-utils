@@ -12,8 +12,8 @@
 #define EAVB_MAX_STREAM_COUNT          ( 8    )
 #define EAVB_RX_POOL_INIT_SIZE         ( 1000 )
 #define MAX_EVENTS_SIZE                ( 1024 )
-#define EAVB_RX_DRAIN_TIMEOUT          ( 60 )
-
+#define EAVB_RX_DRAIN_TIMEOUT          ( 1 )
+#define EAVB_MAX_STALE_MS              ( 500 )
 
 #define EAVB_LSMGR_GET(_hdr, _qavb_lsmgr)                                                           \
     do{                                                                                           \
@@ -55,6 +55,7 @@ typedef enum {
 typedef struct _eavb_data {
     u_int8_t *data;
     u_int32_t datalen;
+    u_int64_t ptp_timestamp_ns;
 }eavb_data;
 
 typedef struct _eavb_rx_entry{
@@ -85,6 +86,7 @@ struct eavb_lsmgr{
     u_int32_t payload_size;
     qavb_buf* buff;
     u_int32_t received;
+    u_int32_t max_stale_ns;
     struct {
         eavb_rx_union* free_entry_list;
         pthread_mutex_t rx_pool_lock;
@@ -127,6 +129,7 @@ struct eavb_lsmgr{
     u_int64_t eavb_rx_drain_total_len;
     u_int32_t eavb_rx_drain_cnt;
     u_int32_t eavb_rx_drain_cnt_timeout;
+    u_int64_t eavb_rx_stale_total_len;
     u_int32_t eavb_rx_check_cnt;
     u_int32_t eavb_rx_diag;
     u_int32_t eavb_new_dump;
@@ -146,6 +149,7 @@ void eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info);
 int eavb_rx_process(struct eavb_lsmgr *qavb_lsmgr);
 int eavb_receive_stop(int fd, qavb_handler* hdr);
 void eavb_receive_pause_internal(struct eavb_lsmgr *qavb_lsmgr);
+int eavb_receive_unpause_internal(struct eavb_lsmgr *qavb_lsmgr);
 int eavb_receive_unpause(int fd, qavb_handler* hdr);
 int eavb_receive_pause(int fd, qavb_handler* hdr);
 int eavb_rx_entry_attach(struct eavb_lsmgr* qavb_lsmgr);
