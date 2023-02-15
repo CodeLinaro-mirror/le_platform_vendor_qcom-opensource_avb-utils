@@ -13,6 +13,7 @@ typedef enum {
     EAVB_PTP_INIT_FAIL,
 }eavb_ptp_status;
 
+u_int64_t eavb_avtp_timestamp_ns(void);
 char* eavb_get_cur_ptp_time(void);
 int eavb_gptp_init(void);
 void eavb_gptp_deinit(void);

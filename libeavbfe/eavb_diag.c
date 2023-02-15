@@ -283,7 +283,14 @@ void eavb_rx_stat(struct eavb_lsmgr *qavb_lsmgr)
     u_int64_t eavb_rx_drain_last_len = qavb_lsmgr->eavb_rx_drain_last_len;
     u_int32_t eavb_rx_drain_receive_timeout = qavb_lsmgr->eavb_rx_drain_receive_timeout;
     u_int32_t eavb_rx_drain_cnt = qavb_lsmgr->eavb_rx_drain_cnt;
+    u_int64_t eavb_rx_stale_total_len = qavb_lsmgr->eavb_rx_stale_total_len;
+    u_int64_t eavb_rx_drain_buffering_total_len = 0;
     int flag = 0;
+
+    if (qavb_lsmgr->mapping_type == PCM){
+        eavb_rx_drain_buffering_total_len = eavb_rx_total_len - eavb_rx_drain_total_len - eavb_rx_stale_total_len;
+    }
+
     do {
         qavb_lsmgr->eavb_rx_check_cnt++;
         if (eavb_rx_total_len > eavb_rx_last_len) {
@@ -299,19 +306,21 @@ void eavb_rx_stat(struct eavb_lsmgr *qavb_lsmgr)
                     qavb_lsmgr->eavb_rx_drain_cnt_timeout = 0;
                     EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_NOTICE, "eavb rx drain timeout, pause rx thread!");
                     eavb_receive_pause_internal(qavb_lsmgr);
+                    eavb_receive_unpause_internal(qavb_lsmgr);
+                    return;
                 }
             }
 
-            EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_RX_PKT_INCOMING, 1, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, null data %d times, rx drain: cnt %d, timeout %d", \
-                __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout);
+            EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_RX_PKT_INCOMING, 1, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %d times, rx drain: cnt %d, timeout %d", \
+                __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout);
             if (gEavbDiagRxKpiEnable) {
                 flag = 1;
                 break;
             }
         }
         else {
-            EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_RX_PKT_INCOMING, 0, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, null data %d times, rx drain: cnt %d, timeout %d", \
-                __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout);
+            EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_RX_PKT_INCOMING, 0, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %d times, rx drain: cnt %d, timeout %d", \
+                __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout);
             flag = 1;
             break;
         }
@@ -322,8 +331,8 @@ void eavb_rx_stat(struct eavb_lsmgr *qavb_lsmgr)
         }
     } while (0);
     if (flag)
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_NOTICE, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, null data %d times, rx drain: cnt %d, timeout %d", \
-            __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout);
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_NOTICE, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %d times, rx drain: cnt %d, timeout %d", \
+            __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout);
 }
 
 /**
@@ -544,6 +553,7 @@ void eavb_rx_diag_dump_handle(struct eavb_lsmgr* qavb_lsmgr, u_int64_t *recv, u_
         }
         pentry->elem.data = raw_data;
         pentry->elem.datalen = len;
+        pentry->elem.ptp_timestamp_ns = 0;
 
         EAVB_LOCK(&qavb_lsmgr->eavb_rx_queue_lock);
         TAILQ_INSERT_TAIL(&qavb_lsmgr->eavb_rx_list, pentry, rx_elem);
@@ -583,6 +593,7 @@ void eavb_rx_dump(struct eavb_lsmgr *qavb_lsmgr)
             free(eavb_entry->elem.data);
             eavb_entry->elem.data = NULL;
             eavb_entry->elem.datalen = 0;
+            eavb_entry->elem.ptp_timestamp_ns = 0;
         }else{
             EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "invalid element, data %p, datalen %d, eavb_rx_pkts %d",    \
                     eavb_entry->elem.data, eavb_entry->elem.datalen, qavb_lsmgr->eavb_rx_pkts);

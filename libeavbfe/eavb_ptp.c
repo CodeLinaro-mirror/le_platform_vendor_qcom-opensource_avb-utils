@@ -16,6 +16,24 @@ eavb_ptp_status gptpStatus = EAVB_PTP_INIT_STATE;
 char ts_buf[MAX_STR_PTP_TIMESTAMP_LEN] = {0};
 
 
+u_int64_t eavb_avtp_timestamp_ns(void)
+{
+    u_int64_t ts_ns = 0;
+
+    if (gptpStatus != EAVB_PTP_INIT_SUCCESS){
+        return 0;
+    }
+
+    if (*gptpGetCurPtpTime) {
+        (*gptpGetCurPtpTime)(&ts_ns);
+    }else{
+        EAVB_FE_PTP_PRINTF(EAVB_VERBOSE_ERROR, "invalid gptpGetCurPtpTime handler");
+    }
+
+    return ts_ns;
+}
+
+
 
 
 char* eavb_get_cur_ptp_time(void)

@@ -3,7 +3,7 @@
 BUILD_DIR=.
 OPT=-g
 CFLAGS+=$(OPT) -Wall -Wextra -Wno-parentheses
-CFLAGS+=-UUSE_GPTP
+CFLAGS+=-DUSE_GPTP
 
 
 CUR_PATH=$(shell pwd)
