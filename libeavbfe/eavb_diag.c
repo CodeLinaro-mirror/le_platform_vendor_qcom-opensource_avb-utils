@@ -275,6 +275,7 @@ int eavb_rx_kpi_cfg_read(void)
 void eavb_rx_stat(struct eavb_lsmgr *qavb_lsmgr)
 {
     u_int64_t cur_len = 0;
+    u_int32_t cur_rx_process_cnt = 0;
     u_int64_t drain_cur_len = 0;
     u_int64_t eavb_rx_total_len = qavb_lsmgr->eavb_rx_total_len;
     u_int64_t eavb_rx_last_len = qavb_lsmgr->eavb_rx_last_len;
@@ -284,6 +285,8 @@ void eavb_rx_stat(struct eavb_lsmgr *qavb_lsmgr)
     u_int32_t eavb_rx_drain_receive_timeout = qavb_lsmgr->eavb_rx_drain_receive_timeout;
     u_int32_t eavb_rx_drain_cnt = qavb_lsmgr->eavb_rx_drain_cnt;
     u_int64_t eavb_rx_stale_total_len = qavb_lsmgr->eavb_rx_stale_total_len;
+    u_int64_t eavb_rx_total_process_cnt = qavb_lsmgr->eavb_rx_total_process_cnt;
+    u_int64_t eavb_rx_last_process_cnt = qavb_lsmgr->eavb_rx_last_process_cnt;
     u_int64_t eavb_rx_drain_buffering_total_len = 0;
     int flag = 0;
 
@@ -293,6 +296,8 @@ void eavb_rx_stat(struct eavb_lsmgr *qavb_lsmgr)
 
     do {
         qavb_lsmgr->eavb_rx_check_cnt++;
+        cur_rx_process_cnt = eavb_rx_total_process_cnt - eavb_rx_last_process_cnt;
+        qavb_lsmgr->eavb_rx_last_process_cnt = eavb_rx_total_process_cnt;
         if (eavb_rx_total_len > eavb_rx_last_len) {
             cur_len = eavb_rx_total_len - eavb_rx_last_len;
             qavb_lsmgr->eavb_rx_last_len = eavb_rx_total_len;
@@ -311,16 +316,16 @@ void eavb_rx_stat(struct eavb_lsmgr *qavb_lsmgr)
                 }
             }
 
-            EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_RX_PKT_INCOMING, 1, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %d times, rx drain: cnt %d, timeout %d", \
-                __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout);
+            EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_RX_PKT_INCOMING, 1, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %d times, rx drain: cnt %d, timeout %d, process %d", \
+                __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout, cur_rx_process_cnt);
             if (gEavbDiagRxKpiEnable) {
                 flag = 1;
                 break;
             }
         }
         else {
-            EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_RX_PKT_INCOMING, 0, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %d times, rx drain: cnt %d, timeout %d", \
-                __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout);
+            EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_RX_PKT_INCOMING, 0, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %d times, rx drain: cnt %d, timeout %d, process %d", \
+                __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout, cur_rx_process_cnt);
             flag = 1;
             break;
         }
@@ -331,8 +336,8 @@ void eavb_rx_stat(struct eavb_lsmgr *qavb_lsmgr)
         }
     } while (0);
     if (flag)
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_NOTICE, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %d times, rx drain: cnt %d, timeout %d", \
-            __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout);
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_NOTICE, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %d times, rx drain: cnt %d, timeout %d, process %d", \
+            __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout, cur_rx_process_cnt);
 }
 
 /**
