@@ -14,6 +14,7 @@
 #define MAX_EVENTS_SIZE                ( 1024 )
 #define EAVB_RX_DRAIN_TIMEOUT          ( 1 )
 #define EAVB_MAX_STALE_MS              ( 500 )
+#define EAVB_RECEIVE_500_MSEC          (500 * 1000 * 1000)
 
 #define EAVB_LSMGR_GET(_hdr, _qavb_lsmgr)                                                           \
     do{                                                                                           \
@@ -87,6 +88,8 @@ struct eavb_lsmgr{
     qavb_buf* buff;
     u_int32_t received;
     u_int32_t max_stale_ns;
+    u_int32_t qavb_ring_buffer_size;
+    u_int32_t buf_ele_count;
     struct {
         eavb_rx_union* free_entry_list;
         pthread_mutex_t rx_pool_lock;
@@ -139,6 +142,7 @@ struct eavb_lsmgr{
     u_int32_t eavb_new_dump;
     bool is_first_rx_pkt;
     bool is_first_rx_drain_pkt;
+    bool is_first_rx_read;
 };
 
 

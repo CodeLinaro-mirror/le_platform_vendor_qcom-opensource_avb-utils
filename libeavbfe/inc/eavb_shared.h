@@ -308,6 +308,8 @@ struct eavb_ioctl_stream_info {
 
 	/* Max buffer size (Bytes) allowed */
 	unsigned int max_buffer_size;
+
+	uint32_t ring_buffer_size;
 } __attribute__((packed));
 
 struct eavb_ioctl_get_stream_info {
@@ -354,6 +356,7 @@ struct eavb_ioctl_buf_hdr {
 	__u32 reserved;
 	/* Size of the payload (bytes) */
 	__u32 payload_size;
+	__u32 buf_ele_count;
 } __attribute__((packed));
 
 struct eavb_ioctl_buf_data {
