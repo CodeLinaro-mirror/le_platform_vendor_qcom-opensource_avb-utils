@@ -7,11 +7,13 @@
 
 
 #define KPI_MARKER_MAX_LEN             (256)
+#define NSEC_PER_SEC                   (1000000000LL)
 #define EAVB_LOCK_INIT(lock)        pthread_mutex_init(lock, PTHREAD_PROCESS_PRIVATE)
 #define EAVB_LOCK(lock)             pthread_mutex_lock(lock)
 #define EAVB_UNLOCK(lock)           pthread_mutex_unlock(lock)
 #define EAVB_DESTROY(lock)          pthread_mutex_destroy(lock)
 
+u_int64_t diff_timespec(struct timespec start, struct timespec end);
 void timespec_add_us(struct timespec *ts, uint32_t us);
 int msleep(long msec);
 int printOL(const char *fmt, ...);
