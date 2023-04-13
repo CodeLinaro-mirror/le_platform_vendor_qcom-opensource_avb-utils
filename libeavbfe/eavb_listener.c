@@ -484,13 +484,31 @@ int eavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
     return received;
 }
 
+void eavb_connect_stream(int fd, qavb_handler* hdr)
+{
+    struct eavb_lsmgr* qavb_lsmgr = NULL;
+    eavb_signal* sig = NULL;
+    EavbEntry
+    if (NULL == hdr)
+        return;
+
+    EAVB_LSMGR_GET(hdr, qavb_lsmgr);
+    if (!qavb_lsmgr) {
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx 0x%08x", hdr);
+        return;
+    }
+    sig = &qavb_lsmgr->receive_thread.stream_connect_sig;
+    EAVB_SIGNAL_SET(sig);
+    EavbExit
+}
 
 
-
-void eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
+int eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
 {
     struct eavb_lsmgr* qavb_lsmgr = NULL;
     int ret = 0;
+    int retry = 1000;
+    int flag = 0;
     if (NULL == hdr)
         return;
     if (NULL == info)
@@ -506,7 +524,9 @@ void eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
     qavb_lsmgr->wakeup_period_us = info->wakeup_period_us;
     qavb_lsmgr->eavb_addr = mmap(NULL, qavb_lsmgr->payload_size, PROT_READ | PROT_WRITE, MAP_SHARED, qavb_lsmgr->fd, 0);
     qavb_lsmgr->max_stale_ns = EAVB_MAX_STALE_MS * 1000 * 1000;
-    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb_addr %p, payload size %d, stream type %d, wakeup_period_us %d, max_stale_ns %d", qavb_lsmgr->eavb_addr, qavb_lsmgr->payload_size, qavb_lsmgr->mapping_type, qavb_lsmgr->wakeup_period_us, qavb_lsmgr->max_stale_ns);
+    qavb_lsmgr->qavb_ring_buffer_size = info->ring_buffer_size;
+    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb_addr %p, payload size %d, stream type %d, wakeup_period_us %d, max_stale_ns %d qavb ring buf size %d bytes",
+    qavb_lsmgr->eavb_addr, qavb_lsmgr->payload_size, qavb_lsmgr->mapping_type, qavb_lsmgr->wakeup_period_us, qavb_lsmgr->max_stale_ns, qavb_lsmgr->qavb_ring_buffer_size);
 
     if (qavb_lsmgr->mapping_type == PCM) {
         ret = eavb_rx_entry_attach(qavb_lsmgr);
@@ -515,6 +535,16 @@ void eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
             /*set eavb rx status */
             qavb_lsmgr->eavb_rx_state = EAVB_STATUS_RUN;
             eavb_event_send(qavb_lsmgr->receive_thread.epfd, EAVB_EVT_RX);
+        }
+        do{
+            if(qavb_lsmgr->receive_thread.thread_started){
+                flag = 1;
+                break;
+            }
+            msleep(5);
+        }while(retry--);
+        if(!flag){
+            ret = -1;
         }
     }
     if ((qavb_lsmgr->mapping_type == MPEG2TS) || (qavb_lsmgr->mapping_type == H264)) {
@@ -529,6 +559,7 @@ void eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
     }
 
     EavbExit
+    return ret;
 }
 
 
@@ -546,6 +577,13 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
     eavb_rx_entry* pentry = NULL;
     eavb_rx_status eavb_rx_state;
     eavb_signal *sig = &qavb_lsmgr->receive_thread.receive_sig;
+    static int is_first_rx_pkt = 0;
+    u_int32_t buf_ele_count = 0;
+    int need_read = 0;
+    struct timespec start = {0};
+    struct timespec stop = {0};
+    double sys_time_delta = 0.0;
+    u_int64_t delta_time_ns;
 
     if (!qavb_lsmgr) {
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "qavb_lsmgr is NULL");
@@ -557,13 +595,22 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
         return -1;
     }
     do {
+        qavb_lsmgr->eavb_rx_total_process_cnt++;
+        if(!qavb_lsmgr->is_first_rx_read){
+            qavb_lsmgr->is_first_rx_read = 1;
+            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: start packets read...");
+        }
+        need_read = 0;
         qavb_buffer.hdr.payload_size = qavb_lsmgr->payload_size;
         qavb_buffer.pbuf = qavb_lsmgr->eavb_addr;
         req_receive.hdr = qavb_lsmgr->hdr;
         req_receive.data = qavb_buffer;
+        clock_gettime(CLOCK_MONOTONIC, &start);
         ret = ioctl(fd, EAVB_IOCTL_RECEIVE, &req_receive, sizeof(req_receive));
+        clock_gettime(CLOCK_MONOTONIC, &stop);
         if (0 == ret) {
             len = req_receive.received;
+            buf_ele_count = req_receive.data.hdr.buf_ele_count;
             if (len) {
                 if ((eavb_rx_state == EAVB_STATUS_RX_PAUSING) || (eavb_rx_state == EAVB_STATUS_RX_PAUSED)) {
                     EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "hdr 0x%08x: eavb rx paused!", qavb_lsmgr->hdr);
@@ -612,11 +659,23 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
             else {
                 qavb_lsmgr->eavb_null_data_cnt++;
             }
+        }else{
+            sys_time_delta = (stop.tv_sec -start.tv_sec) * 1000 + (double)(stop.tv_nsec - start.tv_nsec) / (double) 1000000.0;
+            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "receive failure, hdr 0x%08x, ret %d, delta %f ms", req_receive.hdr, ret, sys_time_delta);
         }
-    } while (0);
+        if(buf_ele_count > qavb_lsmgr->payload_size){
+            need_read = 1;
+            delta_time_ns = diff_timespec(start, stop);
+            sys_time_delta = (stop.tv_sec -start.tv_sec) * 1000 + (double)(stop.tv_nsec - start.tv_nsec) / (double) 1000000.0;
+            if(delta_time_ns > EAVB_RECEIVE_500_MSEC){
+                EAVB_FE_RX_PRINTF(EAVB_VERBOSE_WARNING, "eavb: more data need to read, received %d, buf_ele_count %d, delta %f ms", len, buf_ele_count, sys_time_delta);
+            }
+        }
+    } while (need_read);
 
     req_receive_done.hdr = qavb_lsmgr->hdr;
     req_receive_done.data = qavb_buffer;
+    qavb_lsmgr->buf_ele_count = buf_ele_count;
     ret = ioctl(fd, EAVB_IOCTL_RECV_DONE, &req_receive_done, sizeof(req_receive_done));
     if (ret) {
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "receive done failure, hdr 0x%08x, ret %d", req_receive_done.hdr, ret);
@@ -629,7 +688,7 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
         qavb_lsmgr->eavb_rx_state = EAVB_STATUS_RX_STOPPED;
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb rx stopped, qavb_lsmgr %p", qavb_lsmgr);
     }
-    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "line %d ret %d, pbuf %p, received: %d", __LINE__, ret, qavb_buffer.pbuf, req_receive.received);
+    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "line %d ret %d, pbuf %p, received: %d, buf_ele_count %d", __LINE__, ret, qavb_buffer.pbuf, req_receive.received, buf_ele_count);
 
     return len;
 }
@@ -655,6 +714,8 @@ void *eavb_rx_thread(void *context)
     int epfd = qavb_lsmgr->receive_thread.epfd;
     int tfd = qavb_lsmgr->receive_thread.tfd;
     eavb_signal *sig = &qavb_lsmgr->receive_thread.close_sig;
+    eavb_signal *stream_connect_sig = &qavb_lsmgr->receive_thread.stream_connect_sig;
+    struct timespec waittime;
     int nfds = -1;
     u_int64_t evt;
 
@@ -664,6 +725,19 @@ void *eavb_rx_thread(void *context)
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "alloc event failure.");
         return NULL;
     }
+    qavb_lsmgr->receive_thread.thread_started = 1;
+
+    clock_gettime(CLOCK_MONOTONIC, &waittime);
+    timespec_add_us(&waittime, 100000);
+    EAVB_LOCK(&stream_connect_sig->eavb_signal_lock);
+    ret = pthread_cond_timedwait(&stream_connect_sig->eavb_signal_cond, &stream_connect_sig->eavb_signal_lock, &waittime);
+    if (ret == ETIMEDOUT) {
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_WARNING, "wait for qavb stream connection timeout!");
+    }
+    else {
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "qavb stream connection ready");
+    }
+    EAVB_UNLOCK(&stream_connect_sig->eavb_signal_lock);
 
     for (;;) {
         nfds = epoll_wait(epfd, events, MAX_EVENTS_SIZE, 1000);
@@ -710,11 +784,16 @@ int eavb_rx_entry_attach(struct eavb_lsmgr* qavb_lsmgr)
     int ret = 0;
     int epfd = -1;
     struct itimerspec its = {0};
+    struct sched_param schedp;
+    pthread_attr_t attr;
+    int policy = SCHED_FIFO;
+    int prio = 1;
     EavbEntry
 
     if(!qavb_lsmgr)
         return -1;
 
+    signal_init(&qavb_lsmgr->receive_thread.stream_connect_sig);
     signal_init(&qavb_lsmgr->receive_thread.receive_sig);
     signal_init(&qavb_lsmgr->receive_thread.close_sig);
 
@@ -727,7 +806,24 @@ int eavb_rx_entry_attach(struct eavb_lsmgr* qavb_lsmgr)
     qavb_lsmgr->receive_thread.tfd = eavb_timer_create(epfd, qavb_lsmgr->wakeup_period_us);
     EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb rx entry epfd %d tfd %d", epfd, qavb_lsmgr->receive_thread.tfd);
 
-    ret = pthread_create(&qavb_lsmgr->receive_thread.thread_id, NULL, eavb_rx_thread, (void *)qavb_lsmgr);
+    /*create RT thread*/
+    pthread_attr_init(&attr);
+    memset(&schedp, 0, sizeof(schedp));
+    ret =  pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED);
+    if(ret != 0){
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "pthread_attr_setinheritsched error: %d", ret);
+        goto error;
+    }
+    ret = pthread_attr_setschedpolicy(&attr, policy);
+    if(ret){
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "pthread_attr_setschedpolicy error: %d", ret);
+    }
+    schedp.sched_priority = prio;
+    ret = pthread_attr_setschedparam(&attr, &schedp);
+    if(ret){
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "pthread_attr_setschedparam error: %d", ret);
+    }
+    ret = pthread_create(&qavb_lsmgr->receive_thread.thread_id, &attr, eavb_rx_thread, (void *)qavb_lsmgr);
     if(ret != 0){
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "create eavb rx thread failure, ret %d", ret);
         goto error;
@@ -736,6 +832,7 @@ int eavb_rx_entry_attach(struct eavb_lsmgr* qavb_lsmgr)
     EavbExit
     return 0;
 error:
+    signal_deinit(&qavb_lsmgr->receive_thread.stream_connect_sig);
     signal_deinit(&qavb_lsmgr->receive_thread.receive_sig);
     signal_deinit(&qavb_lsmgr->receive_thread.close_sig);
     close(qavb_lsmgr->receive_thread.tfd);
@@ -771,11 +868,12 @@ void eavb_rx_entry_detach(struct eavb_lsmgr* qavb_lsmgr)
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "rx thread close");
     }
     EAVB_UNLOCK(&sig->eavb_signal_lock);
+    qavb_lsmgr->receive_thread.thread_started = 0;
     thread_id = qavb_lsmgr->receive_thread.thread_id;
     if(thread_id != -1){
         pthread_cancel(thread_id);
     }
-
+    signal_deinit(&qavb_lsmgr->receive_thread.stream_connect_sig);
     signal_deinit(&qavb_lsmgr->receive_thread.receive_sig);
     signal_deinit(sig);
     EavbExit

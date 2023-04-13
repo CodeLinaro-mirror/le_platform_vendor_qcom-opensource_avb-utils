@@ -9,6 +9,27 @@
 extern eavb_ptp_status gptpStatus;
 
 
+static inline u_int64_t ts_to_nsec(struct timespec ts)
+{
+    return (u_int64_t)((u_int64_t)ts.tv_sec * (u_int64_t)NSEC_PER_SEC + (u_int64_t)ts.tv_nsec);
+}
+
+
+
+
+u_int64_t diff_timespec(struct timespec start, struct timespec end)
+{
+    u_int64_t start_ns, end_ns;
+
+    start_ns = ts_to_nsec(start);
+    end_ns = ts_to_nsec(end);
+
+    return end_ns - start_ns;
+}
+
+
+
+
 int msleep(long msec)
 {
     struct timespec ts;

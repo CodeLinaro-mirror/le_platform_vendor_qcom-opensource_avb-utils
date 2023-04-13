@@ -140,7 +140,7 @@ int qavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "get stream info failure, hdr 0x%08x, ret %d", req.hdr, ret);
     }
     else{
-        eavb_get_stream_info(fd, hdr, info);
+        ret = eavb_get_stream_info(fd, hdr, info);
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s: hdr 0x%08x, ret %d", __func__, req.hdr, ret);
     }
     EavbExit
@@ -160,6 +160,7 @@ int qavb_connect_stream(int fd, qavb_handler* hdr)
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "connct stream failure, hdr 0x%08x, ret %d", req.hdr, ret);
     }
     else{
+        eavb_connect_stream(fd, hdr);
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s, hdr 0x%08x, ret %d", __func__, req.hdr, ret);
     }
     EavbExit
