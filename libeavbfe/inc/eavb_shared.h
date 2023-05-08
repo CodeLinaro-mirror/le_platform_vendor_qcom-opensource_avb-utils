@@ -24,8 +24,12 @@
  * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
  * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
- */
+ *
+ *Changes from Qualcomm Innovation Center are provided under the following license:
 
+ *Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ *SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
 #ifndef __EAVB_SHARED_H__
 #define __EAVB_SHARED_H__
 
@@ -304,6 +308,8 @@ struct eavb_ioctl_stream_info {
 
 	/* Max buffer size (Bytes) allowed */
 	unsigned int max_buffer_size;
+
+	uint32_t ring_buffer_size;
 } __attribute__((packed));
 
 struct eavb_ioctl_get_stream_info {
@@ -350,6 +356,7 @@ struct eavb_ioctl_buf_hdr {
 	__u32 reserved;
 	/* Size of the payload (bytes) */
 	__u32 payload_size;
+	__u32 buf_ele_count;
 } __attribute__((packed));
 
 struct eavb_ioctl_buf_data {

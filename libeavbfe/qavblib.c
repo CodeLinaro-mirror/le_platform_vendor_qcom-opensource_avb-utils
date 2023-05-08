@@ -28,7 +28,7 @@
  /*
     Changes from Qualcomm Innovation Center are provided under the following license:
 
-Copyright (c) 2021 Qualcomm Innovation Center, Inc. All rights reserved.
+Copyright (c) 2021, 2023 Qualcomm Innovation Center, Inc. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the
@@ -75,7 +75,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <sys/ioctl.h>
 #include <stdint.h>
 #include "qavblib.h"
-#include "eavbdiag.h"
+#include "eavb_listener.h"
 
 
 int qavb_create_stream_remote(int fd, char* cfgfilepath, qavb_handler* hdr)
@@ -95,11 +95,11 @@ int qavb_create_stream_remote(int fd, char* cfgfilepath, qavb_handler* hdr)
     else{
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "cfg %s, hdr 0x%08x, ret %d", cfgfilepath, req.hdr, ret);
     }
-#if EAVB_DIAG_ENABLE
+
     if (!ret){
-        eavb_diag_init(cfgfilepath, hdr);
+        eavb_stream_mgr_init(fd, cfgfilepath, hdr);
     }
-#endif
+
     EavbExit
     return ret;
 }
@@ -119,9 +119,9 @@ int qavb_destroy_stream(int fd, qavb_handler* hdr)
     else{
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s: hdr 0x%08x, ret %d", __func__, req.hdr, ret);
     }
-#if EAVB_DIAG_ENABLE
-    eavb_diag_deinit(hdr);
-#endif
+
+    eavb_stream_mgr_deinit(hdr);
+
     EavbExit
     return ret;
 }
@@ -140,6 +140,7 @@ int qavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "get stream info failure, hdr 0x%08x, ret %d", req.hdr, ret);
     }
     else{
+        ret = eavb_get_stream_info(fd, hdr, info);
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s: hdr 0x%08x, ret %d", __func__, req.hdr, ret);
     }
     EavbExit
@@ -159,6 +160,7 @@ int qavb_connect_stream(int fd, qavb_handler* hdr)
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "connct stream failure, hdr 0x%08x, ret %d", req.hdr, ret);
     }
     else{
+        eavb_connect_stream(fd, hdr);
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s, hdr 0x%08x, ret %d", __func__, req.hdr, ret);
     }
     EavbExit
@@ -173,6 +175,9 @@ int qavb_disconnect_stream(int fd, qavb_handler* hdr)
         .hdr = *hdr,
     };
     EavbEntry
+
+    eavb_receive_stop(fd, hdr);
+
     ret = ioctl(fd, EAVB_IOCTL_DISCONNECT_STREAM, &req, sizeof(req));
     if (ret){
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "disconnct stream failure, hdr 0x%08x, ret %d", req.hdr, ret);
@@ -208,48 +213,52 @@ int qavb_transmit(int fd, qavb_handler* hdr, qavb_buf* buff)
 int qavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
 {
     int ret = 0;
-    struct eavb_diag* qavb_diag;
 
     if (NULL == buff)
         return -1;
+    if (NULL == hdr)
+        return -1;
 
-    eavb_ioctl_receive_t req = {
-        .hdr = *hdr,
-        .data = *buff,
-    };
-    ret = ioctl(fd, EAVB_IOCTL_RECEIVE, &req, sizeof(req));
-    if (0 == ret) {
-        buff->hdr = req.data.hdr;
-#if EAVB_DIAG_ENABLE
-        eavb_diag_rx_handle(hdr, buff->pbuf, req.received);
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_DEBUG, "%s, hdr 0x%08x, recv len %d, req.data.pbuf %p, req.data %p, rbuff->pbuf %p, ret %d", \
-            __func__, req.hdr, req.received, req.data.pbuf, req.data, buff->pbuf, ret);
-#endif
-        return req.received;
-    }
-    else {
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "qavb_receive stream failure, hdr 0x%08x, ret %d", req.hdr, ret);
-        return ret;
-    }
+    ret = eavb_receive(fd, hdr, buff);
+    return ret;
 }
 
 
 int qavb_receive_done(int fd, qavb_handler* hdr, qavb_buf* buff)
 {
     int ret = 0;
+
     if (NULL == buff)
         return -1;
-    eavb_ioctl_recv_done_t req = {
-        .hdr = *hdr,
-        .data = *buff,
-    };
-    ret = ioctl(fd, EAVB_IOCTL_RECV_DONE, &req, sizeof(req));
-    if (ret){
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "receive done failure, hdr 0x%08x, ret %d", req.hdr, ret);
-    }
-    else{
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_DEBUG, "%s, hdr 0x%08x, ret %d\n", __func__, req.hdr, ret);
-    }
+    if (NULL == hdr)
+        return -1;
+
+    ret = eavb_receive_done_ioctl(fd, hdr, buff);
     return ret;
 }
 
+
+int qavb_receive_pause(int fd, qavb_handler* hdr)
+{
+    int ret = 0;
+    EavbEntry
+    if (NULL == hdr)
+        return -1;
+
+    ret = eavb_receive_pause(fd, hdr);
+    EavbExit
+    return ret;
+}
+
+
+int qavb_receive_unpause(int fd, qavb_handler* hdr)
+{
+    int ret = 0;
+    EavbEntry
+    if (NULL == hdr)
+        return -1;
+
+    ret = eavb_receive_unpause(fd, hdr);
+    EavbExit
+    return ret;
+}

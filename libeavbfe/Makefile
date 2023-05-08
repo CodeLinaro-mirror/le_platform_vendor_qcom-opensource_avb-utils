@@ -3,13 +3,18 @@
 BUILD_DIR=.
 OPT=-g
 CFLAGS+=$(OPT) -Wall -Wextra -Wno-parentheses
-LDLIBS=
+CFLAGS+=-DUSE_GPTP
 
+
+CUR_PATH=$(shell pwd)
+INC = -I $(CUR_PATH)/inc
+SRC := $(wildcard *.c)
 # linker flags
 #LDFLAGS += $(BUILD_LDFLAGS)
+LDFLAGS :=-L.
 
-libeavbfe.so: qavblib.c
-	$(CC) -o $(BUILD_DIR)/libeavbfe.so $(INCFLAGS) qavblib.c eavbdiag.c -fPIC -shared $(CFLAGS) $(LDFLAGS)
+libeavbfe.so: $(SRC)
+	$(CC) $(LDFLAGS) $(LDLIBS) -o $@ $(INC) $(CFLAGS) -shared -fPIC $^
 
 clean:
 	$(RM) libeavbfe.so
