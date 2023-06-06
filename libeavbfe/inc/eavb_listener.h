@@ -138,11 +138,13 @@ struct eavb_lsmgr{
     u_int32_t eavb_rx_check_cnt;
     u_int32_t eavb_rx_last_process_cnt;
     u_int32_t eavb_rx_total_process_cnt;
+    u_int32_t eavb_rx_force_cnt;
     u_int32_t eavb_rx_diag;
     u_int32_t eavb_new_dump;
     bool is_first_rx_pkt;
     bool is_first_rx_drain_pkt;
     bool is_first_rx_read;
+    bool is_force_rx_read;
 };
 
 
