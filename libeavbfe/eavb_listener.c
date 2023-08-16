@@ -10,6 +10,30 @@ struct eavb_lsmgr *qavb_stream_mgr[EAVB_MAX_STREAM_COUNT] = {0};
 pthread_mutex_t qavb_stream_mgr_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 
+static inline int handle_timer_event(struct eavb_lsmgr* qavb_lsmgr)
+{
+    int len = 0;
+    qavb_lsmgr->eavb_rx_total_process_cnt++;
+    if ((qavb_lsmgr->payload_size) && (qavb_lsmgr->eavb_addr)) {
+        len = eavb_rx_packets(qavb_lsmgr);
+    }
+    return len;
+}
+
+
+
+
+static inline int handle_eavb_event(struct eavb_lsmgr* qavb_lsmgr)
+{
+    int len = 0;
+    qavb_lsmgr->eavb_rx_force_cnt++;
+    if ((qavb_lsmgr->payload_size) && (qavb_lsmgr->eavb_addr)) {
+        len = eavb_rx_packets(qavb_lsmgr);
+    }
+    return len;
+}
+
+
 
 
 void eavb_event_send(int epfd, u_int64_t evt)
@@ -344,13 +368,14 @@ int eavb_receive_ioctl(struct eavb_lsmgr* qavb_lsmgr, qavb_buf* buff)
 
     if (!ret) {
         len = req_receive.received;
+        qavb_lsmgr->buf_ele_count = req_receive.data.hdr.buf_ele_count;
         if (len) {
             if(!qavb_lsmgr->is_first_rx_pkt){
                 qavb_lsmgr->is_first_rx_pkt = true;
                 if((qavb_lsmgr->mapping_type == MPEG2TS) || (qavb_lsmgr->mapping_type == H264)){
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: rx the first video packet");
+                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first video packet");
                 }else{
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: rx the first packet of unknow type %d", qavb_lsmgr->mapping_type);
+                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first packet of unknow type %d", qavb_lsmgr->mapping_type);
                 }
             }
             memcpy(buff->pbuf, qavb_buffer.pbuf, len);
@@ -448,6 +473,9 @@ int eavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
     if (eavb_rx_state == EAVB_STATUS_RX_PAUSED) {
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb rx is paused!");
         return received;
+    }
+    if(qavb_lsmgr->is_force_rx_read){
+        eavb_event_send(qavb_lsmgr->receive_thread.epfd, EAVB_EVT_RX);
     }
 
     sig = &qavb_lsmgr->receive_thread.receive_sig;
@@ -595,7 +623,6 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
         return -1;
     }
     do {
-        qavb_lsmgr->eavb_rx_total_process_cnt++;
         if(!qavb_lsmgr->is_first_rx_read){
             qavb_lsmgr->is_first_rx_read = 1;
             EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: start packets read...");
@@ -611,6 +638,7 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
         if (0 == ret) {
             len = req_receive.received;
             buf_ele_count = req_receive.data.hdr.buf_ele_count;
+            qavb_lsmgr->buf_ele_count = buf_ele_count;
             if (len) {
                 if ((eavb_rx_state == EAVB_STATUS_RX_PAUSING) || (eavb_rx_state == EAVB_STATUS_RX_PAUSED)) {
                     EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "hdr 0x%08x: eavb rx paused!", qavb_lsmgr->hdr);
@@ -649,10 +677,10 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
                 if (!qavb_lsmgr->is_first_rx_pkt) {
                     qavb_lsmgr->is_first_rx_pkt = true;
                     if (qavb_lsmgr->mapping_type == PCM) {
-                        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: rx the first pcm packet");
+                        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first pcm packet");
                     }
                     else {
-                        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: rx the first packet of unknown type");
+                        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first packet of unknown type");
                     }
                 }
             }
@@ -675,7 +703,6 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
 
     req_receive_done.hdr = qavb_lsmgr->hdr;
     req_receive_done.data = qavb_buffer;
-    qavb_lsmgr->buf_ele_count = buf_ele_count;
     ret = ioctl(fd, EAVB_IOCTL_RECV_DONE, &req_receive_done, sizeof(req_receive_done));
     if (ret) {
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "receive done failure, hdr 0x%08x, ret %d", req_receive_done.hdr, ret);
@@ -750,15 +777,18 @@ void *eavb_rx_thread(void *context)
                     continue;
                 }
                 if (evt == EAVB_EVT_THREAD_CLOSE) {
+                    close(events[i].data.fd);
                     if ((!qavb_lsmgr->payload_size) && (!qavb_lsmgr->eavb_addr)) {
                         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "close eavb rx thread");
                         goto exit;
                     }
                 }
                 if (events[i].data.fd == tfd) {
-                    if ((qavb_lsmgr->payload_size) && (qavb_lsmgr->eavb_addr)) {
-                        len = eavb_rx_packets(qavb_lsmgr);
-                    }
+                    len = handle_timer_event(qavb_lsmgr);
+                }
+                if (evt == EAVB_EVT_RX){
+                    close(events[i].data.fd);
+                    len = handle_eavb_event(qavb_lsmgr);
                 }
             }
             else {
