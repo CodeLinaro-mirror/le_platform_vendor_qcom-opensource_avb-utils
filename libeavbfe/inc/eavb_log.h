@@ -49,9 +49,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define log_dbg(loglevel, module, msg, ...)                                          \
     do{                                                                              \
         if(loglevel <= EAVB_DEBUG_DEFAULT){                                          \
-            if (loglevel < EAVB_DEBUG_DEFAULT){                                      \
-                printOL(""module": "msg"\n", ##__VA_ARGS__);                         \
-            }                                                                        \
             syslog(LOG_INFO, ""module": "msg"\n", ##__VA_ARGS__);                    \
         }                                                                            \
     }while(0)
@@ -60,9 +57,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define log_error(loglevel, module, msg, ...)                                        \
     do{                                                                              \
         if(loglevel <= EAVB_DEBUG_DEFAULT){                                          \
-            if (loglevel < EAVB_DEBUG_DEFAULT){                                      \
-                printOL(""module": "msg"\n", ##__VA_ARGS__);                         \
-            }                                                                        \
             if(errno > 0){                                                           \
                 syslog(LOG_ERR, ""module": [ERROR](%s:%d) "msg" [%s:%d]\n",          \
                     __FUNCTION__, __LINE__, ##__VA_ARGS__, strerror(errno), errno);  \
@@ -77,7 +71,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define EAVB_FE_PRINTF(loglevel, module, msg, ...)                                   \
     do{                                                                              \
         if(loglevel <= EAVB_VERBOSE_ERROR ){                                         \
-            printOL(""module": "msg"\n", ##__VA_ARGS__);                             \
             log_error(loglevel, module, msg, ##__VA_ARGS__);                         \
         }else{                                                                       \
             log_dbg(loglevel, module, msg, ##__VA_ARGS__);                           \
@@ -97,9 +90,16 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define EAVB_FE_PTP_PRINTF(loglevel, msg, ...)                                       \
         EAVB_FE_PRINTF(loglevel, "EAVB PTP", msg, ##__VA_ARGS__)
 
+#define EAVB_BOOTKPI_LOG(msg, ...)                                                   \
+    do{                                                                              \
+        printOL("EAVB"msg"", ##__VA_ARGS__);                                         \
+        syslog(LOG_INFO, "EAVB "msg"\n", ##__VA_ARGS__);                             \
+    }while(0)
+
 #define EavbEntry                                                                    \
-        log_dbg(EAVB_VERBOSE_NOTICE, "EAVB", "==> %s", __FUNCTION__);
+        EAVB_BOOTKPI_LOG("=>%s", __FUNCTION__);
 
 #define EavbExit                                                                     \
-        log_dbg(EAVB_VERBOSE_NOTICE, "EAVB", "<== %s", __FUNCTION__);
+        EAVB_BOOTKPI_LOG("<=%s", __FUNCTION__);
 #endif
+
