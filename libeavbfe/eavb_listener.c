@@ -388,9 +388,9 @@ int eavb_file_stream_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
             if(!is_first_rx_pkt){
                 is_first_rx_pkt = true;
                 if((qavb_file_stream_ctx->mapping_type == MPEG2TS) || (qavb_file_stream_ctx->mapping_type == H264) || (qavb_file_stream_ctx->mapping_type == PCM)){
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first packet");
+                    EAVB_BOOTKPI_LOG("recv 1st packet");
                 }else{
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first packet of unknow type %d", qavb_file_stream_ctx->mapping_type);
+                    EAVB_BOOTKPI_LOG("recv 1st pkt of unknow type %d", qavb_file_stream_ctx->mapping_type);
                 }
             }
             memcpy((void *)buff->pbuf, (void *)qavb_buffer.pbuf, len);
@@ -421,9 +421,9 @@ int eavb_receive_ioctl(struct eavb_lsmgr* qavb_lsmgr, qavb_buf* buff)
             if(!qavb_lsmgr->is_first_rx_pkt){
                 qavb_lsmgr->is_first_rx_pkt = true;
                 if((qavb_lsmgr->mapping_type == MPEG2TS) || (qavb_lsmgr->mapping_type == H264)){
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first video packet");
+                    EAVB_BOOTKPI_LOG("recv 1st video packet");
                 }else{
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first packet of unknow type %d", qavb_lsmgr->mapping_type);
+                    EAVB_BOOTKPI_LOG("recv 1st pkt of unknow type %d", qavb_lsmgr->mapping_type);
                 }
             }
             memcpy((void *)buff->pbuf, (void *)qavb_buffer.pbuf, len);
@@ -541,10 +541,10 @@ int eavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
     if ((received) && (!qavb_lsmgr->is_first_rx_drain_pkt)) {
         qavb_lsmgr->is_first_rx_drain_pkt = true;
         if (qavb_lsmgr->mapping_type == PCM) {
-            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: rx drain the first pcm packet");
+            EAVB_BOOTKPI_LOG("rx drain 1st pcm packet");
         }
         else {
-            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: rx drain the first packet of unknown type");
+            EAVB_BOOTKPI_LOG("rx drain 1st packet of unknown type");
         }
     }
 
@@ -743,10 +743,10 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
                 if (!qavb_lsmgr->is_first_rx_pkt) {
                     qavb_lsmgr->is_first_rx_pkt = true;
                     if (qavb_lsmgr->mapping_type == PCM) {
-                        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first pcm packet");
+                        EAVB_BOOTKPI_LOG("recv 1st pcm packet");
                     }
                     else {
-                        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first packet of unknown type");
+                        EAVB_BOOTKPI_LOG("recv 1st pkt of unknown type");
                     }
                 }
             }
