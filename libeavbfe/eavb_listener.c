@@ -662,7 +662,7 @@ int eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
 int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
 {
     int ret = 0;
-    int fd = qavb_lsmgr->fd;
+    int fd = 0;
     u_int32_t len = 0;
     eavb_ioctl_buf_data_t qavb_buffer = {0};
     eavb_ioctl_receive_t req_receive = {0};
@@ -683,6 +683,8 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "qavb_lsmgr is NULL");
         return -1;
     }
+    fd = qavb_lsmgr->fd;
+
     eavb_rx_state = qavb_lsmgr->eavb_rx_state;
     if (eavb_rx_state == EAVB_STATUS_RX_STOPPED) {
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "packets dropped for eavb rx state %d", qavb_lsmgr->eavb_rx_state);
@@ -1036,9 +1038,12 @@ void eavb_file_stream_init(int fd, qavb_handler* hdr)
     if (qavb_file_stream_ctx == NULL) {
         qavb_file_stream_ctx = malloc(sizeof(struct eavb_lsmgr));
     }
-    memset(qavb_file_stream_ctx, 0, sizeof(struct eavb_lsmgr));
-    qavb_file_stream_ctx->hdr = *hdr;
-    qavb_file_stream_ctx->fd = fd;
+
+    if (qavb_file_stream_ctx != NULL) {
+        memset(qavb_file_stream_ctx, 0, sizeof(struct eavb_lsmgr));
+        qavb_file_stream_ctx->hdr = *hdr;
+        qavb_file_stream_ctx->fd = fd;
+    }
 }
 
 /**
