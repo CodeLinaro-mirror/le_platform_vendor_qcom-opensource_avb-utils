@@ -246,7 +246,7 @@ void receive_file(int fd, qavb_handler *hdr, qavb_stream_info *info,
     int err = 0;
     int received = 0;
     uint32_t total_data_received = 0;
-    qavb_buf qavb_buffer;
+    qavb_buf qavb_buffer = {0};
     printf("qavb application: pkt data size is %u packets per wakeup %u \n",
            data_size, pkts_per_wake);
 
@@ -348,6 +348,11 @@ int main(int argc, char * argv[])
         exit(0);
     }
 
+    if (configfile == NULL) {
+        printf("qavb application: -NOTICE- no output file specified, data will be discarded\n");
+        exit(0);
+    }
+
     err = qavb_create_stream_remote(eavb_fd, configfile, &qhdr);
     printf("qavb application: remote file\n");
 
@@ -364,19 +369,18 @@ int main(int argc, char * argv[])
         goto cleanup;
     }
 
+    if (streamfile == NULL) {
+        printf("qavb application: Input Stream file is NULL\n");
+        goto cleanup;
+    }
+
     if (streamInfo.role == AVB_ROLE_TALKER) {
         printf("qavb application: entering talker\n");
         printf("qavb application: input stream file:%s\n", streamfile);
         send_file(eavb_fd, &qhdr, &streamInfo, streamfile);
     } else { // Listener
         printf("qavb application: entering listener\n");
-
-        if (configfile == NULL) {
-            printf("qavb application: -NOTICE- no output file specified, data will be discarded\n");
-        } else {
-            printf("qavb application: output file:%s\n", streamfile);
-        }
-
+        printf("qavb application: output file:%s\n", streamfile);
         receive_file(eavb_fd, &qhdr, &streamInfo, streamfile);
     }
 

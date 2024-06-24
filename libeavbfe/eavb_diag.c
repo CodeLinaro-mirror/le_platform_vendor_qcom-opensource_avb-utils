@@ -739,11 +739,13 @@ int eavb_diag_thread_destroy(struct eavb_lsmgr* qavb_lsmgr)
 {
     int ret = 0;
     struct timespec waittime;
-    pthread_t thread_id = qavb_lsmgr->diag_thread.thread_id;
+    pthread_t thread_id;
     eavb_signal *sig = &qavb_lsmgr->diag_thread.close_sig;
     EavbEntry
-    if(!qavb_lsmgr)
+    if(!qavb_lsmgr) {
         return -1;
+    }
+    thread_id = qavb_lsmgr->diag_thread.thread_id;
 
     clock_gettime(CLOCK_MONOTONIC, &waittime);
     timespec_add_us(&waittime, 8000);
