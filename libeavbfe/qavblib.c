@@ -97,7 +97,11 @@ int qavb_create_stream_remote(int fd, char* cfgfilepath, qavb_handler* hdr)
     }
 
     if (!ret){
+#ifdef FT_USECASE
+        eavb_file_stream_init(fd, hdr);
+#else
         eavb_stream_mgr_init(fd, cfgfilepath, hdr);
+#endif
     }
 
     EavbExit
@@ -119,8 +123,11 @@ int qavb_destroy_stream(int fd, qavb_handler* hdr)
     else{
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s: hdr 0x%08x, ret %d", __func__, req.hdr, ret);
     }
-
+#ifdef FT_USECASE
+    eavb_file_stream_deinit();
+#else
     eavb_stream_mgr_deinit(hdr);
+#endif
 
     EavbExit
     return ret;
@@ -140,7 +147,11 @@ int qavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "get stream info failure, hdr 0x%08x, ret %d", req.hdr, ret);
     }
     else{
+#ifdef FT_USECASE
+        ret = eavb_get_file_stream_info(fd, hdr, info);
+#else
         ret = eavb_get_stream_info(fd, hdr, info);
+#endif
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s: hdr 0x%08x, ret %d", __func__, req.hdr, ret);
     }
     EavbExit
@@ -159,10 +170,12 @@ int qavb_connect_stream(int fd, qavb_handler* hdr)
     if (ret){
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "connct stream failure, hdr 0x%08x, ret %d", req.hdr, ret);
     }
+#ifndef FT_USECASE
     else{
         eavb_connect_stream(fd, hdr);
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s, hdr 0x%08x, ret %d", __func__, req.hdr, ret);
     }
+#endif
     EavbExit
     return ret;
 }
@@ -218,8 +231,11 @@ int qavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
         return -1;
     if (NULL == hdr)
         return -1;
-
+#ifdef FT_USECASE
+    ret = eavb_file_stream_receive(fd, hdr, buff);
+#else
     ret = eavb_receive(fd, hdr, buff);
+#endif
     return ret;
 }
 
