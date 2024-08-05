@@ -104,7 +104,7 @@ int eavb_rx_process(struct eavb_lsmgr* qavb_lsmgr)
 {
     int received = 0;
     eavb_rx_entry* eavb_entry = NULL;
-    int total_len = qavb_lsmgr->payload_size;
+    u_int32_t total_len = qavb_lsmgr->payload_size;
     char* pbuf = (char *)qavb_lsmgr->buff->pbuf;
 #ifdef USE_GPTP
     u_int64_t ptp_timestamp_ns, cur_ptp_timestamp_ns, delta_ns = 0;

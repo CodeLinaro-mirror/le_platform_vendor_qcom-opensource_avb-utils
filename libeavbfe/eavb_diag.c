@@ -111,7 +111,7 @@ void eavb_stream_write(struct eavb_lsmgr *qavb_lsmgr, u_int8_t *data, u_int32_t 
     FILE* fp = qavb_lsmgr->file_info.fp;
     u_int32_t cur_data_written = qavb_lsmgr->file_info.cur_data_written;
 
-    if ((len > sizeof(tmp)) ? (size = sizeof(tmp)) : (size = len));
+    (len > sizeof(tmp)) ? (size = sizeof(tmp)) : (size = len);
     memcpy(tmp, data, size);
 
     if (cur_data_written + len > qavb_lsmgr->eavb_dump_size) {
