@@ -29,7 +29,7 @@
             }                                                                                     \
         }                                                                                         \
         if(!found){                                                                               \
-            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "not fond, qavb_diag %p, streamCtx %p", _qavb_lsmgr, _hdr->streamCtx); \
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "not fond, qavb_diag %p, streamCtx 0x%llx", _qavb_lsmgr, _hdr->streamCtx); \
             _qavb_lsmgr = NULL;                                                                    \
         }                                                                                         \
     }while(0);

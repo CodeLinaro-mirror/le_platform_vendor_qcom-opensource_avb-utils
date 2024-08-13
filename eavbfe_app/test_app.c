@@ -108,7 +108,7 @@ static void send_file(int fd, qavb_handler *hdr, qavb_stream_info *info,
         return;
     }
 
-    printf("debug: %s(%d) max_buffer_size %d\n", __func__, __LINE__,
+    printf("debug: %s(%d) max_buffer_size %u\n", __func__, __LINE__,
            info->max_buffer_size);
     uint32_t buf_len = data_size * pkts_per_wake ;
     buff = (uint8_t*)mmap(NULL, buf_len, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
@@ -219,7 +219,7 @@ static void send_file(int fd, qavb_handler *hdr, qavb_stream_info *info,
         lastWakeupTime = currentTime;
     }
 
-    printf("qavb application: total sent %d data\n", total_data_sent);
+    printf("qavb application: total sent %u data\n", total_data_sent);
     printf("qavb_app: listener app exiting... \n");
     // Done transmitting file
     sleep(1); // give some time for all packets to be sent
@@ -291,7 +291,7 @@ void receive_file(int fd, qavb_handler *hdr, qavb_stream_info *info,
                 }
 
                 if (qavb_buffer.hdr.flag_end_of_frame) {
-                    printf("qavb_app: Received end of frame %d data\n",
+                    printf("qavb_app: Received end of frame %u data\n",
                            qavb_buffer.hdr.payload_size);
                 } else if (qavb_buffer.hdr.flag_end_of_frame == 0) {
                     //printf("qavb_app: NO end of frame \n");
@@ -307,7 +307,7 @@ void receive_file(int fd, qavb_handler *hdr, qavb_stream_info *info,
         }
     }
 
-    printf("qavb application: total received %d data\n", total_data_received);
+    printf("qavb application: total received %u data\n", total_data_received);
     printf("qavb_app: listener app exiting... \n");
 cleanup:
 

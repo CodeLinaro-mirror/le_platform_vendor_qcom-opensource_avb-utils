@@ -59,7 +59,7 @@ void eavb_event_send(int epfd, u_int64_t evt)
     if(ret != sizeof(u_int64_t)){
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "write eventfd failure, ret %d", ret);
     }
-    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "eavb evt %llu sent to epfd %d, ret %d", epfd, evt, ret);
+    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "eavb evt %lu sent to epfd %d, ret %d", evt, epfd, ret);
 }
 
 
@@ -79,13 +79,13 @@ void eavb_rx_flush(struct eavb_lsmgr *qavb_lsmgr)
         EAVB_UNLOCK(&qavb_lsmgr->eavb_rx_queue_lock);
         if ((eavb_entry->elem.data) && (eavb_entry->elem.datalen)){
             qavb_lsmgr->eavb_rx_stale_total_len += eavb_entry->elem.datalen;
-            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_WARNING, "Packets dropped, reason: flush, len %d, ts %llu", eavb_entry->elem.datalen, eavb_entry->elem.ptp_timestamp_ns);
+            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_WARNING, "Packets dropped, reason: flush, len %u, ts %lu", eavb_entry->elem.datalen, eavb_entry->elem.ptp_timestamp_ns);
             free(eavb_entry->elem.data);
             eavb_entry->elem.data = NULL;
             eavb_entry->elem.datalen = 0;
             eavb_entry->elem.ptp_timestamp_ns = 0;
         }else{
-            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "invalid element, data %p, datalen %d, eavb_rx_pkts %d",    \
+            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "invalid element, data %p, datalen %u, eavb_rx_pkts %u",    \
                     eavb_entry->elem.data, eavb_entry->elem.datalen, qavb_lsmgr->eavb_rx_pkts);
         }
         eavb_rx_entry_free(qavb_lsmgr, eavb_entry);
@@ -128,7 +128,7 @@ int eavb_rx_process(struct eavb_lsmgr* qavb_lsmgr)
                 /*stale old packets*/
                 if (delta_ns > qavb_lsmgr->max_stale_ns) {
                     qavb_lsmgr->eavb_rx_stale_total_len += eavb_entry->elem.datalen;
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_WARNING, "Packets dropped, reason: stale, current ptp ts %llu, ptp ts %llu, delta %llu, len %d, ts %llu",
+                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_WARNING, "Packets dropped, reason: stale, current ptp ts %lu, ptp ts %lu, delta %lu, len %u, ts %lu",
                                              cur_ptp_timestamp_ns, ptp_timestamp_ns, delta_ns, eavb_entry->elem.datalen, eavb_entry->elem.ptp_timestamp_ns );
                     free(eavb_entry->elem.data);
                     eavb_entry->elem.data = NULL;
@@ -149,7 +149,7 @@ int eavb_rx_process(struct eavb_lsmgr* qavb_lsmgr)
             }
             else {
                 qavb_lsmgr->received = 0;
-                EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "invalid element, data %p, datalen %d, eavb_rx_pkts %d", \
+                EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "invalid element, data %p, datalen %u, eavb_rx_pkts %u", \
                     eavb_entry->elem.data, eavb_entry->elem.datalen, qavb_lsmgr->eavb_rx_pkts);
             }
         } while (0);
@@ -204,7 +204,7 @@ int eavb_timer_create(int fd, uint32_t period_us)
     if (ret != 0) {
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "timerfd set time failure, ret %d", ret);
     }
-    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb_timer_create: tfd %d, it_value: tv_sec %lu tv_nsec %lu, it_interval: tv_sec %lu tv_nsec %lu", \
+    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb_timer_create: tfd %d, it_value: tv_sec %ld tv_nsec %ld, it_interval: tv_sec %ld tv_nsec %ld", \
         tfd, its.it_value.tv_sec, its.it_value.tv_nsec, its.it_interval.tv_sec, its.it_interval.tv_nsec);
 
     EavbExit
@@ -215,7 +215,7 @@ int eavb_timer_create(int fd, uint32_t period_us)
 
 
 
-int eavb_receive_stop(int fd, qavb_handler* hdr)
+int eavb_receive_stop(int fd __unused, qavb_handler* hdr)
 {
     struct eavb_lsmgr* qavb_lsmgr = NULL;
     int stop = 0;
@@ -224,7 +224,7 @@ int eavb_receive_stop(int fd, qavb_handler* hdr)
     EavbEntry
     EAVB_LSMGR_GET(hdr, qavb_lsmgr);
     if (!qavb_lsmgr) {
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx 0x%08x", hdr);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx %p", hdr);
         return -1;
     }
     if (qavb_lsmgr->mapping_type == PCM) {
@@ -243,7 +243,7 @@ int eavb_receive_stop(int fd, qavb_handler* hdr)
         if (!stop) {
             qavb_lsmgr->eavb_rx_state = EAVB_STATUS_RX_STOPPED;
         }
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb rx stopped, eavb_rx_pkts %d", qavb_lsmgr->eavb_rx_pkts);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb rx stopped, eavb_rx_pkts %u", qavb_lsmgr->eavb_rx_pkts);
     }
     if ((qavb_lsmgr->mapping_type == MPEG2TS) || (qavb_lsmgr->mapping_type == H264)) {
         if ((qavb_lsmgr->eavb_dump_enable) && (qavb_lsmgr->eavb_dump_size)) {
@@ -262,7 +262,7 @@ int eavb_receive_stop(int fd, qavb_handler* hdr)
             if (!stop) {
                 qavb_lsmgr->eavb_rx_diag_state = EAVB_STATUS_RX_STOPPED;
             }
-            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb rx diag stopped, eavb_rx_pkts %d", qavb_lsmgr->eavb_rx_pkts);
+            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb rx diag stopped, eavb_rx_pkts %u", qavb_lsmgr->eavb_rx_pkts);
         }
     }
 
@@ -302,14 +302,14 @@ void eavb_receive_pause_internal(struct eavb_lsmgr *qavb_lsmgr)
 
 
 
-int eavb_receive_pause(int fd, qavb_handler* hdr)
+int eavb_receive_pause(int fd __unused, qavb_handler* hdr)
 {
     struct eavb_lsmgr* qavb_lsmgr = NULL;
 
     EavbEntry
     EAVB_LSMGR_GET(hdr, qavb_lsmgr);
     if(!qavb_lsmgr){
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx 0x%08x", hdr);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx %p", hdr);
         return -1;
     }
     eavb_receive_pause_internal(qavb_lsmgr);
@@ -334,14 +334,14 @@ int eavb_receive_unpause_internal(struct eavb_lsmgr *qavb_lsmgr)
 
 
 
-int eavb_receive_unpause(int fd, qavb_handler* hdr)
+int eavb_receive_unpause(int fd __unused, qavb_handler* hdr)
 {
     struct eavb_lsmgr* qavb_lsmgr = NULL;
     int rc = 0;
     EavbEntry
     EAVB_LSMGR_GET(hdr, qavb_lsmgr);
     if (!qavb_lsmgr) {
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx 0x%08x", hdr);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx %p", hdr);
         return -1;
     }
 
@@ -451,7 +451,7 @@ int eavb_receive_done_ioctl(int fd, qavb_handler* hdr, qavb_buf* buff)
 
     EAVB_LSMGR_GET(hdr, qavb_lsmgr);
     if(!qavb_lsmgr){
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx 0x%08x", hdr);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx %p", hdr);
         return -1;
     }
     if(qavb_lsmgr->mapping_type == PCM){
@@ -465,10 +465,10 @@ int eavb_receive_done_ioctl(int fd, qavb_handler* hdr, qavb_buf* buff)
 
     ret = ioctl(fd, EAVB_IOCTL_RECV_DONE, &req_receive_done, sizeof(req_receive_done));
     if (ret){
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "receive done failure, hdr 0x%08x, ret %d", req_receive_done.hdr, ret);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "receive done failure, hdr %p, ret %d", &req_receive_done.hdr, ret);
     }
     else{
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "%s, hdr 0x%08x, ret %d\n", __func__, req_receive_done.hdr, ret);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "%s, hdr %p, ret %d\n", __func__, &req_receive_done.hdr, ret);
     }
     return ret;
 }
@@ -489,7 +489,7 @@ int eavb_receive_done_ioctl(int fd, qavb_handler* hdr, qavb_buf* buff)
  *
  *
  */
-int eavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
+int eavb_receive(int fd __unused, qavb_handler* hdr, qavb_buf* buff)
 {
     int ret = 0;
     u_int32_t received = 0;
@@ -507,7 +507,7 @@ int eavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
 
     EAVB_LSMGR_GET(hdr, qavb_lsmgr);
     if (!qavb_lsmgr) {
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx 0x%08x", hdr);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx %p", hdr);
         return -1;
     }
     qavb_lsmgr->eavb_rx_drain_cnt++;
@@ -550,7 +550,7 @@ int eavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
 
     qavb_lsmgr->eavb_rx_drain_total_len += received;
 
-    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "streamCtx 0x%08x rx drain %d, rx drain total %llu, rx drain cnt %d, rx drain timeout %lu", \
+    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "streamCtx %p rx drain %u, rx drain total %lu, rx drain cnt %u, rx drain timeout %u", \
         hdr, received, qavb_lsmgr->eavb_rx_drain_total_len, qavb_lsmgr->eavb_rx_drain_cnt, qavb_lsmgr->eavb_rx_drain_receive_timeout);
     if (eavb_rx_state == EAVB_STATUS_RX_PAUSING) {
         qavb_lsmgr->eavb_rx_state = EAVB_STATUS_RX_PAUSED;
@@ -560,7 +560,7 @@ int eavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
     return received;
 }
 
-void eavb_connect_stream(int fd, qavb_handler* hdr)
+void eavb_connect_stream(int fd __unused, qavb_handler* hdr)
 {
     struct eavb_lsmgr* qavb_lsmgr = NULL;
     eavb_signal* sig = NULL;
@@ -570,7 +570,7 @@ void eavb_connect_stream(int fd, qavb_handler* hdr)
 
     EAVB_LSMGR_GET(hdr, qavb_lsmgr);
     if (!qavb_lsmgr) {
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx 0x%08x", hdr);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx %p", hdr);
         return;
     }
     sig = &qavb_lsmgr->receive_thread.stream_connect_sig;
@@ -578,10 +578,10 @@ void eavb_connect_stream(int fd, qavb_handler* hdr)
     EavbExit
 }
 
-int eavb_get_file_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
+int eavb_get_file_stream_info(int fd __unused, qavb_handler* hdr, qavb_stream_info* info)
 {
     if (qavb_file_stream_ctx == NULL) {
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx 0x%08x", hdr);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx %p", hdr);
         return -1;
     }
     qavb_file_stream_ctx->hdr.streamCtx = hdr->streamCtx;
@@ -591,13 +591,13 @@ int eavb_get_file_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
     qavb_file_stream_ctx->eavb_addr = mmap(NULL, qavb_file_stream_ctx->payload_size, PROT_READ | PROT_WRITE, MAP_SHARED, qavb_file_stream_ctx->fd, 0);
     qavb_file_stream_ctx->max_stale_ns = EAVB_MAX_STALE_MS * 1000 * 1000;
     qavb_file_stream_ctx->qavb_ring_buffer_size = info->ring_buffer_size;
-    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb_addr %p, payload size %d, stream type %d, wakeup_period_us %d, max_stale_ns %d qavb ring buf size %d bytes",
+    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb_addr %p, payload size %u, stream type %d, wakeup_period_us %u, max_stale_ns %u qavb ring buf size %u bytes",
     qavb_file_stream_ctx->eavb_addr, qavb_file_stream_ctx->payload_size, qavb_file_stream_ctx->mapping_type, qavb_file_stream_ctx->wakeup_period_us, qavb_file_stream_ctx->max_stale_ns, qavb_file_stream_ctx->qavb_ring_buffer_size);
 
     return 0;
 }
 
-int eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
+int eavb_get_stream_info(int fd __unused, qavb_handler* hdr, qavb_stream_info* info)
 {
     struct eavb_lsmgr* qavb_lsmgr = NULL;
     int ret = 0;
@@ -610,7 +610,7 @@ int eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
     EavbEntry
     EAVB_LSMGR_GET(hdr, qavb_lsmgr);
     if (!qavb_lsmgr) {
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx 0x%08x", hdr);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx %p", hdr);
         return -1;
     }
     qavb_lsmgr->mapping_type = info->mapping_type;
@@ -619,7 +619,7 @@ int eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
     qavb_lsmgr->eavb_addr = mmap(NULL, qavb_lsmgr->payload_size, PROT_READ | PROT_WRITE, MAP_SHARED, qavb_lsmgr->fd, 0);
     qavb_lsmgr->max_stale_ns = EAVB_MAX_STALE_MS * 1000 * 1000;
     qavb_lsmgr->qavb_ring_buffer_size = info->ring_buffer_size;
-    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb_addr %p, payload size %d, stream type %d, wakeup_period_us %d, max_stale_ns %d qavb ring buf size %d bytes",
+    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb_addr %p, payload size %u, stream type %d, wakeup_period_us %u, max_stale_ns %u qavb ring buf size %u bytes",
     qavb_lsmgr->eavb_addr, qavb_lsmgr->payload_size, qavb_lsmgr->mapping_type, qavb_lsmgr->wakeup_period_us, qavb_lsmgr->max_stale_ns, qavb_lsmgr->qavb_ring_buffer_size);
 
     if (qavb_lsmgr->mapping_type == PCM) {
@@ -642,7 +642,7 @@ int eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
         }
     }
     if ((qavb_lsmgr->mapping_type == MPEG2TS) || (qavb_lsmgr->mapping_type == H264)) {
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb diag dump enable %d, size %lu", qavb_lsmgr->eavb_dump_enable, qavb_lsmgr->eavb_dump_size);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb diag dump enable %u, size %u", qavb_lsmgr->eavb_dump_enable, qavb_lsmgr->eavb_dump_size);
         if ((qavb_lsmgr->eavb_dump_enable) && (qavb_lsmgr->eavb_dump_size)) {
             ret = eavb_diag_dump_attach(qavb_lsmgr);
             if (ret) {
@@ -687,7 +687,7 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
 
     eavb_rx_state = qavb_lsmgr->eavb_rx_state;
     if (eavb_rx_state == EAVB_STATUS_RX_STOPPED) {
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "packets dropped for eavb rx state %d", qavb_lsmgr->eavb_rx_state);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "packets dropped for eavb rx state %u", qavb_lsmgr->eavb_rx_state);
         return -1;
     }
     do {
@@ -709,12 +709,12 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
             qavb_lsmgr->buf_ele_count = buf_ele_count;
             if (len) {
                 if ((eavb_rx_state == EAVB_STATUS_RX_PAUSING) || (eavb_rx_state == EAVB_STATUS_RX_PAUSED)) {
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "hdr 0x%08x: eavb rx paused!", qavb_lsmgr->hdr);
+                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "hdr %p: eavb rx paused!", &qavb_lsmgr->hdr);
                     break;
                 }
                 raw_data = (u_int64_t*)malloc(len);
                 if (!raw_data) {
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "alloc memory failure, len %d", len);
+                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "alloc memory failure, len %u", len);
                     break;
                 }
                 memset(raw_data, 0, len);
@@ -757,14 +757,14 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
             }
         }else{
             sys_time_delta = (stop.tv_sec -start.tv_sec) * 1000 + (double)(stop.tv_nsec - start.tv_nsec) / (double) 1000000.0;
-            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "receive failure, hdr 0x%08x, ret %d, delta %f ms", req_receive.hdr, ret, sys_time_delta);
+            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "receive failure, hdr %p, ret %d, delta %f ms", &req_receive.hdr, ret, sys_time_delta);
         }
         if(buf_ele_count > qavb_lsmgr->payload_size){
             need_read = 1;
             delta_time_ns = diff_timespec(start, stop);
             sys_time_delta = (stop.tv_sec -start.tv_sec) * 1000 + (double)(stop.tv_nsec - start.tv_nsec) / (double) 1000000.0;
             if(delta_time_ns > EAVB_RECEIVE_500_MSEC){
-                EAVB_FE_RX_PRINTF(EAVB_VERBOSE_WARNING, "eavb: more data need to read, received %d, buf_ele_count %d, delta %f ms", len, buf_ele_count, sys_time_delta);
+                EAVB_FE_RX_PRINTF(EAVB_VERBOSE_WARNING, "eavb: more data need to read, received %u, buf_ele_count %u, delta %f ms", len, buf_ele_count, sys_time_delta);
             }
         }
     } while (need_read);
@@ -773,17 +773,17 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
     req_receive_done.data = qavb_buffer;
     ret = ioctl(fd, EAVB_IOCTL_RECV_DONE, &req_receive_done, sizeof(req_receive_done));
     if (ret) {
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "receive done failure, hdr 0x%08x, ret %d", req_receive_done.hdr, ret);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "receive done failure, hdr %p, ret %d", &req_receive_done.hdr, ret);
     }
     else {
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "%s, hdr 0x%08x, ret %d\n", __func__, req_receive_done.hdr, ret);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "%s, hdr %p, ret %d\n", __func__, &req_receive_done.hdr, ret);
     }
 
     if (eavb_rx_state == EAVB_STATUS_RX_STOPPING) {
         qavb_lsmgr->eavb_rx_state = EAVB_STATUS_RX_STOPPED;
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb rx stopped, qavb_lsmgr %p", qavb_lsmgr);
     }
-    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "line %d ret %d, pbuf %p, received: %d, buf_ele_count %d", __LINE__, ret, qavb_buffer.pbuf, req_receive.received, buf_ele_count);
+    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "line %d ret %d, pbuf 0x%llx, received: %d, buf_ele_count %u", __LINE__, ret, qavb_buffer.pbuf, req_receive.received, buf_ele_count);
 
     return len;
 }
@@ -969,7 +969,7 @@ void eavb_rx_entry_detach(struct eavb_lsmgr* qavb_lsmgr)
     qavb_lsmgr->receive_thread.thread_started = 0;
     thread_id = qavb_lsmgr->receive_thread.thread_id;
 #ifndef FT_USECASE
-    if(thread_id != -1){
+    if(thread_id != 0){
         pthread_cancel(thread_id);
     }
 #endif
@@ -1111,14 +1111,14 @@ void eavb_stream_mgr_init(int fd, char* cfgfilepath, qavb_handler* hdr)
     for(i = 0; i < EAVB_RX_POOL_INIT_SIZE; i++){
         p_union = (eavb_rx_union *)malloc(sizeof(*p_union));
         if(!p_union){
-            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "fail to alloc %d length.", sizeof(*p_union));
+            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "fail to alloc %lu length.", sizeof(*p_union));
             break;
         }
         memset(p_union, 0, sizeof(*p_union));
         eavb_rx_entry_free(qavb_lsmgr, &p_union->rx_entry);
     }
 
-    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb diag init successfully, qavb_lsmgr %p, streamCtx 0x%08x, monitor epfd %d", \
+    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb diag init successfully, qavb_lsmgr %p, streamCtx 0x%08llx, monitor epfd %d", \
                  qavb_lsmgr, qavb_lsmgr->hdr.streamCtx, qavb_lsmgr->monitor_thread.epfd);
 
     EavbExit
@@ -1175,7 +1175,7 @@ void eavb_stream_mgr_deinit(qavb_handler* hdr)
         }
     }
     if (!found) {
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "not fond, qavb_lsmgr %p, streamCtx %p", qavb_lsmgr, hdr->streamCtx);
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "not fond, qavb_lsmgr %p, streamCtx 0x%08llx", qavb_lsmgr, hdr->streamCtx);
         EAVB_UNLOCK(&qavb_stream_mgr_mutex);
         return;
     }

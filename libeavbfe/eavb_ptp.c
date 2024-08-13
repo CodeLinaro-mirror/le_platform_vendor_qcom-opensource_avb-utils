@@ -46,7 +46,7 @@ char* eavb_get_cur_ptp_time(void)
     if (*gptpGetCurPtpTime) {
         if ((*gptpGetCurPtpTime)(&ts_ns))
             if (ts_ns) {
-                snprintf(ts_buf, MAX_STR_PTP_TIMESTAMP_LEN, "%llu.%09llu", ts_ns / 1000000000, ts_ns % 1000000000);
+                snprintf(ts_buf, MAX_STR_PTP_TIMESTAMP_LEN, "%lu.%09lu", ts_ns / 1000000000, ts_ns % 1000000000);
             }
     }
 exit:
@@ -62,7 +62,7 @@ int eavb_gptp_init(void)
     char* error = NULL;
     EavbEntry
         if (gptpStatus != EAVB_PTP_INIT_STATE) {
-            EAVB_FE_PTP_PRINTF(EAVB_VERBOSE_ERROR, "invalid gptp status %d", gptpStatus);
+            EAVB_FE_PTP_PRINTF(EAVB_VERBOSE_ERROR, "invalid gptp status %u", gptpStatus);
             return 0;
         }
 
