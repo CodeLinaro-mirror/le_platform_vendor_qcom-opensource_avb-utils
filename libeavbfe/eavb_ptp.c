@@ -80,6 +80,9 @@ int eavb_gptp_init(void)
         EAVB_FE_PTP_PRINTF(EAVB_VERBOSE_ERROR, "fail to load symbol: gptpInit");
         goto exit;
     }
+    if (*gptpInit == NULL) {
+        goto exit;
+    }
 
     gptpDeinit = (bool(*)(void))dlsym(libgptp_handle, "gptpDeinit");
     error = dlerror();
