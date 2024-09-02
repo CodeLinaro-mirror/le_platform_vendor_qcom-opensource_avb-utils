@@ -98,6 +98,11 @@ int eavb_gptp_init(void)
         goto exit;
     }
 
+    if (gptpInit == NULL) {
+        EAVB_FE_PTP_PRINTF(EAVB_VERBOSE_ERROR, "fail to init: gptpInit");
+        goto exit;
+    }
+
     ret = (*gptpInit)();
     if (ret == false) {
         EAVB_FE_PTP_PRINTF(EAVB_VERBOSE_ERROR, "fail to init gptp");
