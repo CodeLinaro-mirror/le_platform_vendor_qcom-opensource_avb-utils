@@ -104,7 +104,7 @@ int eavb_rx_process(struct eavb_lsmgr* qavb_lsmgr)
 {
     int received = 0;
     eavb_rx_entry* eavb_entry = NULL;
-    int total_len = qavb_lsmgr->payload_size;
+    u_int32_t total_len = qavb_lsmgr->payload_size;
     char* pbuf = (char *)qavb_lsmgr->buff->pbuf;
 #ifdef USE_GPTP
     u_int64_t ptp_timestamp_ns, cur_ptp_timestamp_ns, delta_ns = 0;
@@ -388,9 +388,9 @@ int eavb_file_stream_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
             if(!is_first_rx_pkt){
                 is_first_rx_pkt = true;
                 if((qavb_file_stream_ctx->mapping_type == MPEG2TS) || (qavb_file_stream_ctx->mapping_type == H264) || (qavb_file_stream_ctx->mapping_type == PCM)){
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first packet");
+                    EAVB_BOOTKPI_LOG("recv 1st packet");
                 }else{
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first packet of unknow type %d", qavb_file_stream_ctx->mapping_type);
+                    EAVB_BOOTKPI_LOG("recv 1st pkt of unknow type %d", qavb_file_stream_ctx->mapping_type);
                 }
             }
             memcpy((void *)buff->pbuf, (void *)qavb_buffer.pbuf, len);
@@ -421,9 +421,9 @@ int eavb_receive_ioctl(struct eavb_lsmgr* qavb_lsmgr, qavb_buf* buff)
             if(!qavb_lsmgr->is_first_rx_pkt){
                 qavb_lsmgr->is_first_rx_pkt = true;
                 if((qavb_lsmgr->mapping_type == MPEG2TS) || (qavb_lsmgr->mapping_type == H264)){
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first video packet");
+                    EAVB_BOOTKPI_LOG("recv 1st video packet");
                 }else{
-                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first packet of unknow type %d", qavb_lsmgr->mapping_type);
+                    EAVB_BOOTKPI_LOG("recv 1st pkt of unknow type %d", qavb_lsmgr->mapping_type);
                 }
             }
             memcpy((void *)buff->pbuf, (void *)qavb_buffer.pbuf, len);
@@ -541,10 +541,10 @@ int eavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
     if ((received) && (!qavb_lsmgr->is_first_rx_drain_pkt)) {
         qavb_lsmgr->is_first_rx_drain_pkt = true;
         if (qavb_lsmgr->mapping_type == PCM) {
-            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: rx drain the first pcm packet");
+            EAVB_BOOTKPI_LOG("rx drain 1st pcm packet");
         }
         else {
-            EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: rx drain the first packet of unknown type");
+            EAVB_BOOTKPI_LOG("rx drain 1st packet of unknown type");
         }
     }
 
@@ -662,7 +662,7 @@ int eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
 int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
 {
     int ret = 0;
-    int fd = qavb_lsmgr->fd;
+    int fd = 0;
     u_int32_t len = 0;
     eavb_ioctl_buf_data_t qavb_buffer = {0};
     eavb_ioctl_receive_t req_receive = {0};
@@ -683,6 +683,8 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "qavb_lsmgr is NULL");
         return -1;
     }
+    fd = qavb_lsmgr->fd;
+
     eavb_rx_state = qavb_lsmgr->eavb_rx_state;
     if (eavb_rx_state == EAVB_STATUS_RX_STOPPED) {
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "packets dropped for eavb rx state %d", qavb_lsmgr->eavb_rx_state);
@@ -743,10 +745,10 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
                 if (!qavb_lsmgr->is_first_rx_pkt) {
                     qavb_lsmgr->is_first_rx_pkt = true;
                     if (qavb_lsmgr->mapping_type == PCM) {
-                        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first pcm packet");
+                        EAVB_BOOTKPI_LOG("recv 1st pcm packet");
                     }
                     else {
-                        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_NOTICE, "eavb: receive the first packet of unknown type");
+                        EAVB_BOOTKPI_LOG("recv 1st pkt of unknown type");
                     }
                 }
             }
@@ -1036,9 +1038,12 @@ void eavb_file_stream_init(int fd, qavb_handler* hdr)
     if (qavb_file_stream_ctx == NULL) {
         qavb_file_stream_ctx = malloc(sizeof(struct eavb_lsmgr));
     }
-    memset(qavb_file_stream_ctx, 0, sizeof(struct eavb_lsmgr));
-    qavb_file_stream_ctx->hdr = *hdr;
-    qavb_file_stream_ctx->fd = fd;
+
+    if (qavb_file_stream_ctx != NULL) {
+        memset(qavb_file_stream_ctx, 0, sizeof(struct eavb_lsmgr));
+        qavb_file_stream_ctx->hdr = *hdr;
+        qavb_file_stream_ctx->fd = fd;
+    }
 }
 
 /**
