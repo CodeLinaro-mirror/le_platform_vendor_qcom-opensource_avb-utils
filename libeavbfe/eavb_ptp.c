@@ -80,6 +80,12 @@ int eavb_gptp_init(void)
         EAVB_FE_PTP_PRINTF(EAVB_VERBOSE_ERROR, "fail to load symbol: gptpInit");
         goto exit;
     }
+
+    if (gptpInit == NULL) {
+        EAVB_FE_PTP_PRINTF(EAVB_VERBOSE_ERROR, "fail to init: gptpInit");
+        goto exit;
+    }
+
     if (*gptpInit == NULL) {
         goto exit;
     }
@@ -95,11 +101,6 @@ int eavb_gptp_init(void)
     error = dlerror();
     if (error != NULL) {
         EAVB_FE_PTP_PRINTF(EAVB_VERBOSE_ERROR, "fail to load symbol: gptpGetCurPtpTime");
-        goto exit;
-    }
-
-    if (gptpInit == NULL) {
-        EAVB_FE_PTP_PRINTF(EAVB_VERBOSE_ERROR, "fail to init: gptpInit");
         goto exit;
     }
 
