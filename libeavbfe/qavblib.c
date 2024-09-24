@@ -90,10 +90,10 @@ int qavb_create_stream_remote(int fd, char* cfgfilepath, qavb_handler* hdr)
     ret = ioctl(fd, EAVB_IOCTL_CREATE_STREAM_WITH_PATH, &req, sizeof(req));
     *hdr = req.hdr;
     if (ret){
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "create stream failure, cfg %s, hdr 0x%08x, ret %d", cfgfilepath, req.hdr, ret);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "create stream failure, cfg %s, hdr %p, ret %d", cfgfilepath, &req.hdr, ret);
     }
     else{
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "cfg %s, hdr 0x%08x, ret %d", cfgfilepath, req.hdr, ret);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "cfg %s, hdr %p, ret %d", cfgfilepath, &req.hdr, ret);
     }
 
     if (!ret){
@@ -118,10 +118,10 @@ int qavb_destroy_stream(int fd, qavb_handler* hdr)
     EavbEntry
         ret = ioctl(fd, EAVB_IOCTL_DESTROY_STREAM, &req, sizeof(req));
     if (ret){
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "destroy stream failure, hdr 0x%08x, ret %d", req.hdr, ret);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "destroy stream failure, hdr %p, ret %d", &req.hdr, ret);
     }
     else{
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s: hdr 0x%08x, ret %d", __func__, req.hdr, ret);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s: hdr %p, ret %d", __func__, &req.hdr, ret);
     }
 #ifdef FT_USECASE
     eavb_file_stream_deinit();
@@ -144,7 +144,7 @@ int qavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
     ret = ioctl(fd, EAVB_IOCTL_GET_STREAM_INFO, &req, sizeof(req));
     *info = req.info;
     if (ret){
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "get stream info failure, hdr 0x%08x, ret %d", req.hdr, ret);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "get stream info failure, hdr %p, ret %d", &req.hdr, ret);
     }
     else{
 #ifdef FT_USECASE
@@ -152,7 +152,7 @@ int qavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
 #else
         ret = eavb_get_stream_info(fd, hdr, info);
 #endif
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s: hdr 0x%08x, ret %d", __func__, req.hdr, ret);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s: hdr %p, ret %d", __func__, &req.hdr, ret);
     }
     EavbExit
     return ret;
@@ -168,12 +168,12 @@ int qavb_connect_stream(int fd, qavb_handler* hdr)
     EavbEntry
     ret = ioctl(fd, EAVB_IOCTL_CONNECT_STREAM, &req, sizeof(req));
     if (ret){
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "connct stream failure, hdr 0x%08x, ret %d", req.hdr, ret);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "connct stream failure, hdr %p, ret %d", &req.hdr, ret);
     }
 #ifndef FT_USECASE
     else{
         eavb_connect_stream(fd, hdr);
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s, hdr 0x%08x, ret %d", __func__, req.hdr, ret);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s, hdr %p, ret %d", __func__, &req.hdr, ret);
     }
 #endif
     EavbExit
@@ -193,10 +193,10 @@ int qavb_disconnect_stream(int fd, qavb_handler* hdr)
 
     ret = ioctl(fd, EAVB_IOCTL_DISCONNECT_STREAM, &req, sizeof(req));
     if (ret){
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "disconnct stream failure, hdr 0x%08x, ret %d", req.hdr, ret);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "disconnct stream failure, hdr %p, ret %d", &req.hdr, ret);
     }
     else{
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s, hdr 0x%08x, ret %d", __func__, req.hdr, ret);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s, hdr %p, ret %d", __func__, &req.hdr, ret);
     }
     EavbExit
     return ret;
@@ -213,10 +213,10 @@ int qavb_transmit(int fd, qavb_handler* hdr, qavb_buf* buff)
     ret = ioctl(fd, EAVB_IOCTL_TRANSMIT, &req, sizeof(req));
     if (0 == ret) {
         ret = req.written;
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_DEBUG, "%s, hdr 0x%08x, send len %d", __func__, req.hdr, req.written);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_DEBUG, "%s, hdr %p, send len %d", __func__, &req.hdr, req.written);
     }
     else {
-        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "qavb_transmit stream failure, hdr 0x%08x, ret %d", req.hdr, ret);
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "qavb_transmit stream failure, hdr %p, ret %d", &req.hdr, ret);
     }
     return ret;
 

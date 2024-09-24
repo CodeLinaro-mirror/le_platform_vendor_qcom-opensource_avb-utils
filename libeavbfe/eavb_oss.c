@@ -6,6 +6,8 @@
 #include "eavb_internal.h"
 #include <stdarg.h>
 
+#define KPI_MARKER_NODE "/sys/kernel/boot_kpi/kpi_values"
+
 extern eavb_ptp_status gptpStatus;
 
 
@@ -76,32 +78,38 @@ int printOL(const char* fmt, ...)
     va_list args;
     char buf[KPI_MARKER_MAX_LEN] = { 0 };
     static int error = 0;
+    static int logtype = 0;
 
     if(error) return -1;
-#ifdef USE_GPTP
-    char timestamp[MAX_STR_PTP_TIMESTAMP_LEN] = { 0 };
-
-    if (gptpStatus == EAVB_PTP_INIT_SUCCESS) {
-        snprintf(timestamp, MAX_STR_PTP_TIMESTAMP_LEN, "[%s]", eavb_get_cur_ptp_time());
-        va_start(args, timestamp);
-        vsnprintf(buf, KPI_MARKER_MAX_LEN - 1, timestamp, args);
-        va_end(args);
-    }
-#endif
     if (fmt) {
         va_start(args, fmt);
         vsnprintf(buf + strlen(buf), KPI_MARKER_MAX_LEN - strlen(buf) - 1, fmt, args);
         va_end(args);
     }
 
-    fd = open("/dev/mpm", O_WRONLY);
+    if (!logtype) {
+        if (!access("/dev/mpm", F_OK)) {
+            logtype = 1;
+        }
+        else {
+            logtype = 2;
+        }
+    }
+
+    if (logtype == 1) {
+        fd = open("/dev/mpm", O_WRONLY);
+    }
+    else if (logtype == 2) {
+        fd = open(KPI_MARKER_NODE, O_WRONLY);
+    }
     if (fd < 0) {
         error = -1;
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "open device mpm failure");
+        syslog(LOG_ERR, "EAVB DIAG: open device failure, logtype %d", logtype);
         return -1;
     }
     ret = write(fd, buf, strlen(buf));
     close(fd);
+
     return ret;
 }
 

@@ -53,11 +53,11 @@ int eavb_diag_size_get(struct eavb_lsmgr *qavb_lsmgr)
         }
     }
 
-    fscanf(fp, "%d", &size_mb);
+    fscanf(fp, "%u", &size_mb);
     fclose(fp);
 
     if (!size_mb) {
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag disabled, size is %d in path %s", size_mb, targetFilePath);
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag disabled, size is %u in path %s", size_mb, targetFilePath);
         ret = 0;
         goto exit;
     }
@@ -75,7 +75,7 @@ int eavb_diag_size_get(struct eavb_lsmgr *qavb_lsmgr)
         qavb_lsmgr->eavb_dump_enable = 1;
         qavb_lsmgr->eavb_dump_size = size_mb * 1024 * 1024;
     } while (0);
-    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "input size %d, final size %d", size_mb, qavb_lsmgr->eavb_dump_size);
+    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "input size %u, final size %u", size_mb, qavb_lsmgr->eavb_dump_size);
     return ret;
 exit:
     qavb_lsmgr->eavb_dump_enable = 0;
@@ -111,19 +111,19 @@ void eavb_stream_write(struct eavb_lsmgr *qavb_lsmgr, u_int8_t *data, u_int32_t 
     FILE* fp = qavb_lsmgr->file_info.fp;
     u_int32_t cur_data_written = qavb_lsmgr->file_info.cur_data_written;
 
-    if ((len > sizeof(tmp)) ? (size = sizeof(tmp)) : (size = len));
+    (len > sizeof(tmp)) ? (size = sizeof(tmp)) : (size = len);
     memcpy(tmp, data, size);
 
     if (cur_data_written + len > qavb_lsmgr->eavb_dump_size) {
         cur_data_written = 0;
         fseek(fp, 0, SEEK_SET);
-        EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_DIAG_NEW_DUMP, 0, "hdr 0x%08x: end of dump", qavb_lsmgr->hdr.streamCtx);
-        EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_DIAG_NEW_DUMP, 1, "hdr 0x%08x: new dump %02X %02X %02X %02X %02X %02X %02X %02X", \
+        EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_DIAG_NEW_DUMP, 0, "hdr 0x%08llx: end of dump", qavb_lsmgr->hdr.streamCtx);
+        EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_DIAG_NEW_DUMP, 1, "hdr 0x%08llx: new dump %02X %02X %02X %02X %02X %02X %02X %02X", \
             qavb_lsmgr->hdr.streamCtx, tmp[0], tmp[1], tmp[2], tmp[3], tmp[4], tmp[5], tmp[6], tmp[7]);
         qavb_lsmgr->eavb_new_dump = 1;
     }
     else {
-        EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_DIAG_NEW_DUMP, 1, "hdr 0x%08x: new dump %02X %02X %02X %02X %02X %02X %02X %02X", \
+        EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_DIAG_NEW_DUMP, 1, "hdr 0x%08llx: new dump %02X %02X %02X %02X %02X %02X %02X %02X", \
             qavb_lsmgr->hdr.streamCtx, tmp[0], tmp[1], tmp[2], tmp[3], tmp[4], tmp[5], tmp[6], tmp[7]);
     }
 
@@ -135,7 +135,7 @@ void eavb_stream_write(struct eavb_lsmgr *qavb_lsmgr, u_int8_t *data, u_int32_t 
     cur_data_written += len;
     fflush(fp);// test
     qavb_lsmgr->file_info.cur_data_written = cur_data_written;
-    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_DEBUG, "write stream, data %p, len %d, total, %d", \
+    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_DEBUG, "write stream, data %p, len %u, total, %u", \
         data, len, qavb_lsmgr->file_info.cur_data_written);
 }
 
@@ -167,7 +167,7 @@ void eavb_diag_read_config(struct eavb_lsmgr* qavb_lsmgr, char* cfgfilepath)
         found = 0;
         for (i = 0; i < nCfgCnt; i++) {
             if (!strcmp(pEavbDumpCfg[i].cfgFileName, filename)) {
-                EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb dump file size %d, target path %s, enable %d",
+                EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb dump file size %u, target path %s, enable %u",
                     pEavbDumpCfg[i].dumpSize, pEavbDumpCfg[i].targetPath, pEavbDumpCfg[i].enable);
                 found = 1;
                 qavb_lsmgr->eavb_dump_size = pEavbDumpCfg[i].dumpSize;
@@ -200,7 +200,7 @@ void eavb_diag_read_config(struct eavb_lsmgr* qavb_lsmgr, char* cfgfilepath)
             EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "disable eavb dump");
             goto exit;
         }
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "use customer eavb dump file size %d", qavb_lsmgr->eavb_dump_size);
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "use customer eavb dump file size %u", qavb_lsmgr->eavb_dump_size);
         filename = eavb_file_name_get(cfgfilepath);
         strlcpy(targetFilePath, DEFAULT_RAW_DATA_PATH, sizeof(targetFilePath) - 1);
         strlcat(targetFilePath, filename, sizeof(targetFilePath));
@@ -226,7 +226,7 @@ void eavb_diag_read_config(struct eavb_lsmgr* qavb_lsmgr, char* cfgfilepath)
         }
     }
 exit:
-    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb dump size %d, enalbe %d, path %s", qavb_lsmgr->eavb_dump_size, qavb_lsmgr->eavb_dump_enable, targetFilePath);
+    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb dump size %u, enalbe %u, path %s", qavb_lsmgr->eavb_dump_size, qavb_lsmgr->eavb_dump_enable, targetFilePath);
     EavbExit
     return;
 }
@@ -258,10 +258,10 @@ int eavb_rx_kpi_cfg_read(void)
             return 0;
         }
     }
-    fscanf(fp, "%d", &rx_kpi_enable);
+    fscanf(fp, "%u", &rx_kpi_enable);
     fclose(fp);
     if (rx_kpi_enable != 1) {
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag rx kpi measurement disabled in path %s, rx_kpi_enable %d", EAVB_RX_KPI_MEASUREMENT, rx_kpi_enable);
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag rx kpi measurement disabled in path %s, rx_kpi_enable %u", EAVB_RX_KPI_MEASUREMENT, rx_kpi_enable);
         return 0;
     }
 
@@ -319,16 +319,16 @@ void eavb_rx_stat(struct eavb_lsmgr *qavb_lsmgr)
                 }
             }
 
-            EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_RX_PKT_INCOMING, 1, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %d times, rx drain: cnt %d, timeout %d, process %d, force %d, buf_ele_count %d", \
-                __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout, cur_rx_process_cnt, eavb_rx_force_cnt, buf_ele_count);
+            EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_RX_PKT_INCOMING, 1, "[%d]hdr %p, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %u times, rx drain: cnt %u, timeout %u, process %u, force %u, buf_ele_count %u", \
+                __LINE__, &qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout, cur_rx_process_cnt, eavb_rx_force_cnt, buf_ele_count);
             if (gEavbDiagRxKpiEnable) {
                 flag = 1;
                 break;
             }
         }
         else {
-            EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_RX_PKT_INCOMING, 0, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %d times, rx drain: cnt %d, timeout %d, process %d, force %d, buf_ele_count %d", \
-                __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout, cur_rx_process_cnt, eavb_rx_force_cnt, buf_ele_count);
+            EAVB_RX_DIAG_CHECK(qavb_lsmgr, EAVB_RX_PKT_INCOMING, 0, "[%d]hdr %p, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %u times, rx drain: cnt %u, timeout %u, process %u, force %u, buf_ele_count %u", \
+                __LINE__, &qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout, cur_rx_process_cnt, eavb_rx_force_cnt, buf_ele_count);
             flag = 1;
             break;
         }
@@ -339,8 +339,8 @@ void eavb_rx_stat(struct eavb_lsmgr *qavb_lsmgr)
         }
     } while (0);
     if (flag)
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_NOTICE, "[%d]hdr 0x%08x, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %d times, rx drain: cnt %d, timeout %d, process %d, force %d, buf_ele_count %d", \
-            __LINE__, qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout, cur_rx_process_cnt, eavb_rx_force_cnt, buf_ele_count);
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_NOTICE, "[%d]hdr %p, rx %lu Bps, rx drain %lu Bps, recv %lu, buffering %lu, null data %u times, rx drain: cnt %u, timeout %u, process %u, force %u, buf_ele_count %u", \
+            __LINE__, &qavb_lsmgr->hdr, cur_len, drain_cur_len, eavb_rx_total_len, eavb_rx_drain_buffering_total_len, eavb_null_data_cnt, eavb_rx_drain_cnt, eavb_rx_drain_receive_timeout, cur_rx_process_cnt, eavb_rx_force_cnt, buf_ele_count);
 }
 
 /**
@@ -491,7 +491,7 @@ void eavb_rx_stat_monitor_detach(struct eavb_lsmgr* qavb_lsmgr)
     }
     EAVB_UNLOCK(&sig->eavb_signal_lock);
     thread_id = qavb_lsmgr->monitor_thread.thread_id;
-    if(thread_id != -1){
+    if(thread_id != 0){
         ret = pthread_join(thread_id, NULL);
         if(ret){
             EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "monitor thread pthread_join fail, ret %d", ret);
@@ -540,14 +540,14 @@ void eavb_rx_diag_dump_handle(struct eavb_lsmgr* qavb_lsmgr, u_int64_t *recv, u_
         return;
 
     if(qavb_lsmgr->eavb_rx_diag_state != EAVB_STATUS_RUN){
-        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "packets dropped for eavb rx diag state %d", qavb_lsmgr->eavb_rx_diag_state);
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "packets dropped for eavb rx diag state %u", qavb_lsmgr->eavb_rx_diag_state);
         return;
     }
 
     do{
         raw_data = (u_int64_t *)malloc(len);
         if(!raw_data){
-            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "alloc memory failure, len %d", len);
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "alloc memory failure, len %u", len);
             return;
         }
         memset(raw_data, 0, len);
@@ -604,7 +604,7 @@ void eavb_rx_dump(struct eavb_lsmgr *qavb_lsmgr)
             eavb_entry->elem.datalen = 0;
             eavb_entry->elem.ptp_timestamp_ns = 0;
         }else{
-            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "invalid element, data %p, datalen %d, eavb_rx_pkts %d",    \
+            EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "invalid element, data %p, datalen %u, eavb_rx_pkts %u",    \
                     eavb_entry->elem.data, eavb_entry->elem.datalen, qavb_lsmgr->eavb_rx_pkts);
         }
         eavb_rx_entry_free(qavb_lsmgr, eavb_entry);
@@ -671,7 +671,7 @@ void *eavb_dump_thread(void *context)
                     break;
 
                     default:
-                    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "Unknown event %d", evt);
+                    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "Unknown event %lu", evt);
                 }
             }
         }
@@ -739,11 +739,13 @@ int eavb_diag_thread_destroy(struct eavb_lsmgr* qavb_lsmgr)
 {
     int ret = 0;
     struct timespec waittime;
-    pthread_t thread_id = qavb_lsmgr->diag_thread.thread_id;
+    pthread_t thread_id;
     eavb_signal *sig = &qavb_lsmgr->diag_thread.close_sig;
     EavbEntry
-    if(!qavb_lsmgr)
+    if(!qavb_lsmgr) {
         return -1;
+    }
+    thread_id = qavb_lsmgr->diag_thread.thread_id;
 
     clock_gettime(CLOCK_MONOTONIC, &waittime);
     timespec_add_us(&waittime, 8000);
@@ -758,7 +760,7 @@ int eavb_diag_thread_destroy(struct eavb_lsmgr* qavb_lsmgr)
     }
     EAVB_UNLOCK(&sig->eavb_signal_lock);
 
-    if(thread_id != -1){
+    if(thread_id != 0){
         ret = pthread_join(thread_id, NULL);
         if(ret){
             EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_ERROR, "diag thread pthread_join fail, ret %d", ret);
@@ -808,7 +810,7 @@ int eavb_diag_dump_attach(struct eavb_lsmgr* qavb_lsmgr)
 
     /*set eavb rx status */
     qavb_lsmgr->eavb_rx_diag_state = EAVB_STATUS_RUN;
-    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag init successfully, qavb_lsmgr %p, streamCtx 0x%08x, epfd %d", \
+    EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_INFO, "eavb diag init successfully, qavb_lsmgr %p, streamCtx 0x%08llx, epfd %d", \
                         qavb_lsmgr, qavb_lsmgr->hdr.streamCtx, qavb_lsmgr->diag_thread.epfd);
 
     EavbExit

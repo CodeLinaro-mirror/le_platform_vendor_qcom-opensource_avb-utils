@@ -30,7 +30,9 @@
 #include "eavb_diag.h"
 #include "eavb_oss.h"
 
-
+#ifndef __unused
+#define __unused  __attribute__((__unused__))
+#endif
 
 
 #endif
