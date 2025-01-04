@@ -147,11 +147,7 @@ int qavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info)
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "get stream info failure, hdr %p, ret %d", &req.hdr, ret);
     }
     else{
-#ifdef FT_USECASE
-        ret = eavb_get_file_stream_info(fd, hdr, info);
-#else
         ret = eavb_get_stream_info(fd, hdr, info);
-#endif
         EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "%s: hdr %p, ret %d", __func__, &req.hdr, ret);
     }
     EavbExit
