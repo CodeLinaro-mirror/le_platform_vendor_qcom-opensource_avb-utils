@@ -914,7 +914,7 @@ void eavb_rx_entry_detach(struct eavb_lsmgr* qavb_lsmgr)
     EAVB_UNLOCK(&sig->eavb_signal_lock);
     qavb_lsmgr->receive_thread.thread_started = 0;
     thread_id = qavb_lsmgr->receive_thread.thread_id;
-    if(thread_id != -1){
+    if(thread_id != 0){
 #ifdef ANDROID
         pthread_kill(thread_id, 0);
 #else
