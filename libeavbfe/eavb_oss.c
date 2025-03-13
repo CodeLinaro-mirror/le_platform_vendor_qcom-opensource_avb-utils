@@ -53,6 +53,25 @@ int msleep(long msec)
 }
 
 
+int nsleep(long nsec)
+{
+    struct timespec ts;
+    int res;
+
+    if (nsec < 0) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    ts.tv_sec = nsec / 1000000000;
+    ts.tv_nsec = nsec % 1000000000;
+
+    do {
+        res = nanosleep(&ts, &ts);
+    } while (res && errno == EINTR);
+
+    return res;
+}
 
 
 void timespec_add_us(struct timespec* ts, uint32_t us)

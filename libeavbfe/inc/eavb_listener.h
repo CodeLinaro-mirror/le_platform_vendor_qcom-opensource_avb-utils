@@ -43,6 +43,7 @@ typedef enum {
     EAVB_EVT_NONE = 0,
     EAVB_EVT_RX,
     EAVB_EVT_THREAD_CLOSE,
+    EAVB_EVT_TIMER,
 }eavb_evt;
 
 typedef enum {
@@ -76,6 +77,14 @@ typedef struct _eavb_signal {
     pthread_cond_t eavb_signal_cond;
     pthread_condattr_t eavb_signal_cattr;
 } eavb_signal;
+
+typedef struct _timer_thread{
+    pthread_t thread_id;
+    uint32_t period_us;
+    bool running;
+    eavb_signal close_sig;
+}timer_thread;
+
 
 /*live stream manager*/
 struct eavb_lsmgr{
@@ -119,6 +128,7 @@ struct eavb_lsmgr{
         pthread_t thread_id;
         int epfd;
         int tfd;
+        timer_thread timer_worker;
         int thread_started;
         eavb_signal stream_connect_sig;
         eavb_signal receive_sig;
