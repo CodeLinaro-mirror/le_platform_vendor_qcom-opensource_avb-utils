@@ -16,9 +16,19 @@
 u_int64_t diff_timespec(struct timespec start, struct timespec end);
 void timespec_add_us(struct timespec *ts, uint32_t us);
 int msleep(long msec);
+int nsleep(long nsec);
 int printOL(const char *fmt, ...);
 void signal_init(eavb_signal* signal);
 void signal_deinit(eavb_signal* signal);
+
+static inline uint64_t get_current_monotonic_time(void){
+    struct timespec ts;
+
+    if( clock_gettime(CLOCK_MONOTONIC, &ts) == -1 ) {
+        return 0;
+    }
+    return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
 
 #define EAVB_SIGNAL_SET(sig)                                                        \
             EAVB_LOCK(&sig->eavb_signal_lock);                                      \

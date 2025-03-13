@@ -213,6 +213,102 @@ int eavb_timer_create(int fd, uint32_t period_us)
 
 
 
+static void* eavb_timer_thread(void* context)
+{
+    struct eavb_lsmgr* qavb_lsmgr = (struct eavb_lsmgr*)context;
+    timer_thread* timer_worker = &qavb_lsmgr->receive_thread.timer_worker;
+    eavb_signal* sig = &qavb_lsmgr->receive_thread.timer_worker.close_sig;
+    u_int32_t wakeup_period_ns = timer_worker->period_us * 1000;
+    u_int64_t cur_time_ns = 0;
+    u_int64_t pass_time_ns = 0;
+    int ret = 0;
+    EavbEntry
+
+    while (timer_worker->running)
+    {
+        cur_time_ns = get_current_monotonic_time();
+        if (qavb_lsmgr->receive_thread.thread_started) {
+            eavb_event_send(qavb_lsmgr->receive_thread.epfd, EAVB_EVT_TIMER);
+        }
+        pass_time_ns = get_current_monotonic_time() - cur_time_ns;
+        if(wakeup_period_ns > pass_time_ns){
+            nsleep(wakeup_period_ns - pass_time_ns);
+        }
+    }
+
+    EAVB_SIGNAL_SET(sig);
+    EavbExit
+    pthread_exit(NULL);
+    return NULL;
+}
+
+
+int eavb_timer_start(void* ctx)
+{
+    int ret = 0;
+    eavb_signal* sig = NULL;
+    timer_thread* timer_worker = NULL;
+    struct eavb_lsmgr* qavb_lsmgr = (struct eavb_lsmgr*)ctx;
+    EavbEntry
+
+    if (!qavb_lsmgr)
+        return -1;
+
+    sig = &qavb_lsmgr->receive_thread.timer_worker.close_sig;
+    signal_init(sig);
+
+    timer_worker = &qavb_lsmgr->receive_thread.timer_worker;
+    timer_worker->period_us = qavb_lsmgr->wakeup_period_us;
+    timer_worker->running = true;
+
+    ret = pthread_create(&timer_worker->thread_id, NULL, eavb_timer_thread, (void*)qavb_lsmgr);
+    if (ret != 0) {
+        EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_ERROR, "create eavb timer thread failure, ret %d", ret);
+        goto error;
+    }
+
+    EavbExit
+    return 0;
+error:
+    signal_deinit(sig);
+    return -1;
+}
+
+
+int eavb_timer_stop(void* ctx)
+{
+    struct eavb_lsmgr* qavb_lsmgr = (struct eavb_lsmgr*)ctx;
+    timer_thread* timer_worker = NULL;
+    eavb_signal* sig = NULL;
+    struct timespec waittime;
+    int ret = 0;
+    EavbEntry
+
+    if (!qavb_lsmgr)
+        return -1;
+
+    clock_gettime(CLOCK_MONOTONIC, &waittime);
+    timespec_add_us(&waittime, 8000);
+    sig = &qavb_lsmgr->receive_thread.timer_worker.close_sig;
+    timer_worker = &qavb_lsmgr->receive_thread.timer_worker;
+    timer_worker->running = false;
+
+    EAVB_LOCK(&sig->eavb_signal_lock);
+    ret = pthread_cond_timedwait(&sig->eavb_signal_cond, &sig->eavb_signal_lock, &waittime);
+    if (ret == ETIMEDOUT) {
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_WARNING, "timer thread close timeout");
+        msleep(8);
+    }
+    else {
+        EAVB_FE_DIAG_PRINTF(EAVB_VERBOSE_NOTICE, "timer thread close");
+    }
+    EAVB_UNLOCK(&sig->eavb_signal_lock);
+    signal_deinit(sig);
+    EavbExit
+    return 0;
+}
+
+
 
 int eavb_receive_stop(int fd __unused, qavb_handler* hdr)
 {
@@ -753,7 +849,6 @@ void *eavb_rx_thread(void *context)
     int i, ret, len = 0;
     struct epoll_event *events;
     int epfd = qavb_lsmgr->receive_thread.epfd;
-    int tfd = qavb_lsmgr->receive_thread.tfd;
     eavb_signal *sig = &qavb_lsmgr->receive_thread.close_sig;
     eavb_signal *stream_connect_sig = &qavb_lsmgr->receive_thread.stream_connect_sig;
     struct timespec waittime;
@@ -783,9 +878,10 @@ void *eavb_rx_thread(void *context)
     for (;;) {
         nfds = epoll_wait(epfd, events, MAX_EVENTS_SIZE, 1000);
         for (i = 0; i < nfds; i++) {
+            int fd = events[i].data.fd;
             if (events[i].events & EPOLLIN) {
-                EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "got event from fd %d, tfd %d", events[i].data.fd, tfd);
-                ret = read(events[i].data.fd, &evt, sizeof(evt));
+                EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "got event from fd %d", events[i].data.fd);
+                ret = read(fd, &evt, sizeof(evt));
                 if (ret < 0) {
                     EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "fail to read fd %d", events[i].data.fd);
                     continue;
@@ -797,12 +893,15 @@ void *eavb_rx_thread(void *context)
                         goto exit;
                     }
                 }
-                if (events[i].data.fd == tfd) {
-                    len = handle_timer_event(qavb_lsmgr);
+                else if ((evt == EAVB_EVT_TIMER) || (evt == EAVB_EVT_RX)){
+                    close(fd);
+                    if ((qavb_lsmgr->payload_size) && (qavb_lsmgr->eavb_addr)) {
+                        len = eavb_rx_packets(qavb_lsmgr);
+                    }
                 }
-                if (evt == EAVB_EVT_RX){
-                    close(events[i].data.fd);
-                    len = handle_eavb_event(qavb_lsmgr);
+                else {
+                    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "unknown event %lu on fd %d", evt, fd);
+                    close(fd);
                 }
             }
             else {
@@ -847,8 +946,12 @@ int eavb_rx_entry_attach(struct eavb_lsmgr* qavb_lsmgr)
         return -1;
     }
     qavb_lsmgr->receive_thread.epfd = epfd;
-    qavb_lsmgr->receive_thread.tfd = eavb_timer_create(epfd, qavb_lsmgr->wakeup_period_us);
-    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb rx entry epfd %d tfd %d", epfd, qavb_lsmgr->receive_thread.tfd);
+    ret = eavb_timer_start(qavb_lsmgr);
+    if (ret){
+        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "eavb timer create failure");
+        return -1;
+    }
+    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb rx entry epfd %d", epfd);
 
     /*create RT thread*/
     pthread_attr_init(&attr);
@@ -899,7 +1002,7 @@ void eavb_rx_entry_detach(struct eavb_lsmgr* qavb_lsmgr)
 
     if(!qavb_lsmgr)
         return;
-
+    eavb_timer_stop(qavb_lsmgr);
     clock_gettime(CLOCK_MONOTONIC, &waittime);
     timespec_add_us(&waittime, 8000);
     eavb_event_send(qavb_lsmgr->receive_thread.epfd, EAVB_EVT_THREAD_CLOSE);
