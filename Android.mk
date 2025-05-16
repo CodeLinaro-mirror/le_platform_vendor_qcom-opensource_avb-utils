@@ -4,7 +4,7 @@ include $(CLEAR_VARS)
 
 LOCAL_LDFLAGS += -Wl,--export-dynamic
 
-LOCAL_CFLAGS := -DFT_USECASE -Wall -Wextra -Wno-implicit-function-declaration -Wno-unused-parameter
+LOCAL_CFLAGS := -Wall -Wextra -Wno-implicit-function-declaration -Wno-unused-parameter
 
 LDLIBS += -pthread
 

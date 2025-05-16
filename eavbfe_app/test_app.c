@@ -247,6 +247,7 @@ void receive_file(int fd, qavb_handler *hdr, qavb_stream_info *info,
     int received = 0;
     uint32_t total_data_received = 0;
     qavb_buf qavb_buffer = {0};
+    uint32_t buf_len = info->max_buffer_size * pkts_per_wake;
     printf("qavb application: pkt data size is %u packets per wakeup %u \n",
            data_size, pkts_per_wake);
 
@@ -260,9 +261,7 @@ void receive_file(int fd, qavb_handler *hdr, qavb_stream_info *info,
         }
     }
 
-    buff = (uint8_t*)mmap(NULL, info->max_buffer_size * pkts_per_wake,
-                          PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-
+    buff = (uint8_t*)malloc(buf_len);
     if (NULL == buff) {
         goto cleanup;
     }
@@ -276,7 +275,7 @@ void receive_file(int fd, qavb_handler *hdr, qavb_stream_info *info,
 
     while (keepRunning) {
         for (uint32_t i = 0; i < pkts_per_wake; i++) {
-            qavb_buffer.hdr.payload_size = info->max_buffer_size * pkts_per_wake;
+            qavb_buffer.hdr.payload_size = buf_len;
             received = qavb_receive(fd, hdr, &qavb_buffer);
 
             if (received < 0) {
@@ -314,7 +313,9 @@ cleanup:
     if (fp) {
         fclose(fp);
     }
-
+    if(buff){
+    	free(buff);
+    }
     return;
 }
 

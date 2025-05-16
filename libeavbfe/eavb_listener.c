@@ -8,7 +8,6 @@
 
 struct eavb_lsmgr *qavb_stream_mgr[EAVB_MAX_STREAM_COUNT] = {0};
 pthread_mutex_t qavb_stream_mgr_mutex = PTHREAD_MUTEX_INITIALIZER;
-struct eavb_lsmgr* qavb_file_stream_ctx = NULL;
 
 
 static inline int handle_timer_event(struct eavb_lsmgr* qavb_lsmgr)
@@ -350,55 +349,6 @@ int eavb_receive_unpause(int fd __unused, qavb_handler* hdr)
     return rc;
 }
 
-/**
- * @brief
- *
- * eavb_file_stream_receive
- *
- * This Function receive packets from ioctl
- *
- * @param [in] fd: Open file discripter of eavb dev node
- *             hdr: Pointer to stream context
- *             buff: Pointer to buff
- *
- *
- * @return
- *             len:  recv length
- *
- *
- */
-
-int eavb_file_stream_receive(int fd, qavb_handler* hdr, qavb_buf* buff)
-{
-    int len, ret = 0;
-    eavb_ioctl_buf_data_t qavb_buffer = { 0 };
-    eavb_ioctl_receive_t req_receive = { 0 };
-    static bool is_first_rx_pkt = false;
-
-    qavb_buffer.hdr.payload_size = qavb_file_stream_ctx->payload_size;
-    qavb_buffer.pbuf = (__u64)qavb_file_stream_ctx->eavb_addr;
-    req_receive.hdr = *hdr;
-    req_receive.data = qavb_buffer;
-    ret = ioctl(fd, EAVB_IOCTL_RECEIVE, &req_receive, sizeof(req_receive));
-
-    if (!ret) {
-        len = req_receive.received;
-        qavb_file_stream_ctx->buf_ele_count = req_receive.data.hdr.buf_ele_count;
-        if (len) {
-            if(!is_first_rx_pkt){
-                is_first_rx_pkt = true;
-                if((qavb_file_stream_ctx->mapping_type == MPEG2TS) || (qavb_file_stream_ctx->mapping_type == H264) || (qavb_file_stream_ctx->mapping_type == PCM)){
-                    EAVB_BOOTKPI_LOG("recv 1st packet");
-                }else{
-                    EAVB_BOOTKPI_LOG("recv 1st pkt of unknow type %d", qavb_file_stream_ctx->mapping_type);
-                }
-            }
-            memcpy((void *)buff->pbuf, (void *)qavb_buffer.pbuf, len);
-        }
-        return len;
-    }
-    return -1;
-}
 
 int eavb_receive_ioctl(struct eavb_lsmgr* qavb_lsmgr, qavb_buf* buff)
 {
@@ -406,35 +356,49 @@ int eavb_receive_ioctl(struct eavb_lsmgr* qavb_lsmgr, qavb_buf* buff)
     int fd = qavb_lsmgr->fd;
     eavb_ioctl_buf_data_t qavb_buffer = { 0 };
     eavb_ioctl_receive_t req_receive = { 0 };
-    char* pbuf = (char *)qavb_lsmgr->buff->pbuf;
+    int i = 0;
+    int retry_cnt = 2;
+    u_int32_t wakeup_period_us = qavb_lsmgr->wakeup_period_us;
 
-    qavb_buffer.hdr.payload_size = qavb_lsmgr->payload_size;
-    qavb_buffer.pbuf = (__u64)qavb_lsmgr->eavb_addr;
-    req_receive.hdr = qavb_lsmgr->hdr;
-    req_receive.data = qavb_buffer;
-    ret = ioctl(fd, EAVB_IOCTL_RECEIVE, &req_receive, sizeof(req_receive));
+    for (;;) {
+        qavb_buffer.hdr.payload_size = qavb_lsmgr->payload_size;
+        qavb_buffer.pbuf = (__u64)qavb_lsmgr->eavb_addr;
+        req_receive.hdr = qavb_lsmgr->hdr;
+        req_receive.data = qavb_buffer;
+        ret = ioctl(fd, EAVB_IOCTL_RECEIVE, &req_receive, sizeof(req_receive));
 
-    if (!ret) {
+        if (ret) {
+            len = 0;
+            break;
+        }
+
         len = req_receive.received;
         qavb_lsmgr->buf_ele_count = req_receive.data.hdr.buf_ele_count;
         if (len) {
-            if(!qavb_lsmgr->is_first_rx_pkt){
+            if (!qavb_lsmgr->is_first_rx_pkt) {
                 qavb_lsmgr->is_first_rx_pkt = true;
-                if((qavb_lsmgr->mapping_type == MPEG2TS) || (qavb_lsmgr->mapping_type == H264)){
-                    EAVB_BOOTKPI_LOG("recv 1st video packet");
-                }else{
+                if ((qavb_lsmgr->mapping_type == MPEG2TS) || (qavb_lsmgr->mapping_type == H264)) {
+                    EAVB_BOOTKPI_LOG("recv 1st video data");
+                }
+                else {
                     EAVB_BOOTKPI_LOG("recv 1st pkt of unknow type %d", qavb_lsmgr->mapping_type);
                 }
             }
-            memcpy((void *)buff->pbuf, (void *)qavb_buffer.pbuf, len);
+            if (len > (int32_t)buff->hdr.payload_size) {
+                len = (int32_t)buff->hdr.payload_size;
+            }
+            memcpy((void*)buff->pbuf, (void*)qavb_buffer.pbuf, len);
+            eavb_rx_diag_dump_handle(qavb_lsmgr, buff->pbuf, len);
+            break;
         }
-        eavb_rx_diag_dump_handle(qavb_lsmgr, buff->pbuf, len);
-        return len;
+
+        if(i >= retry_cnt){
+            break;
+        }
+        msleep((++i) * (wakeup_period_us / 1000));
     }
-    return -1;
+    return len;
 }
-
-
 
 
 int eavb_receive_done_ioctl(int fd, qavb_handler* hdr, qavb_buf* buff)
@@ -578,24 +542,6 @@ void eavb_connect_stream(int fd __unused, qavb_handler* hdr)
     EavbExit
 }
 
-int eavb_get_file_stream_info(int fd __unused, qavb_handler* hdr, qavb_stream_info* info)
-{
-    if (qavb_file_stream_ctx == NULL) {
-        EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "no streamCtx %p", hdr);
-        return -1;
-    }
-    qavb_file_stream_ctx->hdr.streamCtx = hdr->streamCtx;
-    qavb_file_stream_ctx->mapping_type = info->mapping_type;
-    qavb_file_stream_ctx->payload_size = info->max_buffer_size * info->pkts_per_wake;
-    qavb_file_stream_ctx->wakeup_period_us = info->wakeup_period_us;
-    qavb_file_stream_ctx->eavb_addr = mmap(NULL, qavb_file_stream_ctx->payload_size, PROT_READ | PROT_WRITE, MAP_SHARED, qavb_file_stream_ctx->fd, 0);
-    qavb_file_stream_ctx->max_stale_ns = EAVB_MAX_STALE_MS * 1000 * 1000;
-    qavb_file_stream_ctx->qavb_ring_buffer_size = info->ring_buffer_size;
-    EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb_addr %p, payload size %u, stream type %d, wakeup_period_us %u, max_stale_ns %u qavb ring buf size %u bytes",
-    qavb_file_stream_ctx->eavb_addr, qavb_file_stream_ctx->payload_size, qavb_file_stream_ctx->mapping_type, qavb_file_stream_ctx->wakeup_period_us, qavb_file_stream_ctx->max_stale_ns, qavb_file_stream_ctx->qavb_ring_buffer_size);
-
-    return 0;
-}
 
 int eavb_get_stream_info(int fd __unused, qavb_handler* hdr, qavb_stream_info* info)
 {
@@ -973,8 +919,8 @@ void eavb_rx_entry_detach(struct eavb_lsmgr* qavb_lsmgr)
         pthread_kill(thread_id, 0);
 #else
         pthread_cancel(thread_id);
-    }
 #endif
+    }
     signal_deinit(&qavb_lsmgr->receive_thread.stream_connect_sig);
     signal_deinit(&qavb_lsmgr->receive_thread.receive_sig);
     signal_deinit(sig);
@@ -1019,34 +965,6 @@ void eavb_rx_entry_free(struct eavb_lsmgr* qavb_lsmgr, eavb_rx_entry * rx_entry)
     return;
 }
 
-/**
- * @brief
- *
- * eavb_file_stream_init
- *
- * This Function allocates qavb file stream context for all the transactions of the stream
- *
- *
- * @param [in] fd: open file descripter for avb dev node
- *             hdr: Pointer to stream context
- *
- * @return
- *
- *
- */
-
-void eavb_file_stream_init(int fd, qavb_handler* hdr)
-{
-    if (qavb_file_stream_ctx == NULL) {
-        qavb_file_stream_ctx = malloc(sizeof(struct eavb_lsmgr));
-    }
-
-    if (qavb_file_stream_ctx != NULL) {
-        memset(qavb_file_stream_ctx, 0, sizeof(struct eavb_lsmgr));
-        qavb_file_stream_ctx->hdr = *hdr;
-        qavb_file_stream_ctx->fd = fd;
-    }
-}
 
 /**
  * @brief
@@ -1127,25 +1045,6 @@ void eavb_stream_mgr_init(int fd, char* cfgfilepath, qavb_handler* hdr)
     return;
 }
 
-/**
- * @brief
- *
- * eavb_file_stream_deinit
- *
- * This Function free qavb file stream context
- *
- * @param [in] None
- *
- * @return
- *
- *
- */
-
-void eavb_file_stream_deinit()
-{
-    free(qavb_file_stream_ctx);
-    qavb_file_stream_ctx = NULL;
-}
 
 /**
  * @brief
