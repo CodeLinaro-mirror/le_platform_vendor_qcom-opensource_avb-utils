@@ -10,33 +10,7 @@ struct eavb_lsmgr *qavb_stream_mgr[EAVB_MAX_STREAM_COUNT] = {0};
 pthread_mutex_t qavb_stream_mgr_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 
-static inline int handle_timer_event(struct eavb_lsmgr* qavb_lsmgr)
-{
-    int len = 0;
-    qavb_lsmgr->eavb_rx_total_process_cnt++;
-    if ((qavb_lsmgr->payload_size) && (qavb_lsmgr->eavb_addr)) {
-        len = eavb_rx_packets(qavb_lsmgr);
-    }
-    return len;
-}
-
-
-
-
-static inline int handle_eavb_event(struct eavb_lsmgr* qavb_lsmgr)
-{
-    int len = 0;
-    qavb_lsmgr->eavb_rx_force_cnt++;
-    if ((qavb_lsmgr->payload_size) && (qavb_lsmgr->eavb_addr)) {
-        len = eavb_rx_packets(qavb_lsmgr);
-    }
-    return len;
-}
-
-
-
-
-void eavb_event_send(int epfd, u_int64_t evt)
+int eavb_event_send(int epfd, u_int64_t evt)
 {
     struct epoll_event event;
     int efd = -1;
@@ -45,20 +19,27 @@ void eavb_event_send(int epfd, u_int64_t evt)
     efd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     if(efd == -1){
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "create eventfd failure");
-        return;
+        if (errno == EMFILE) {
+            return EMFILE;
+        }
+        return -1;
     }
     event.data.fd = efd;
     event.events = EPOLLIN | EPOLLET;
     ret = epoll_ctl(epfd, EPOLL_CTL_ADD, efd, &event);
     if(ret){
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "eventfd add failure");
-        return;
+        close(efd);
+        return -1;
     }
     ret = write(efd, &evt, sizeof(u_int64_t));
     if(ret != sizeof(u_int64_t)){
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "write eventfd failure, ret %d", ret);
+        return -1;
     }
     EAVB_FE_RX_PRINTF(EAVB_VERBOSE_DEBUG, "eavb evt %lu sent to epfd %d, ret %d", evt, epfd, ret);
+
+    return 0;
 }
 
 
@@ -211,8 +192,6 @@ int eavb_timer_create(int fd, uint32_t period_us)
     return tfd;
 }
 
-
-
 static void* eavb_timer_thread(void* context)
 {
     struct eavb_lsmgr* qavb_lsmgr = (struct eavb_lsmgr*)context;
@@ -222,13 +201,30 @@ static void* eavb_timer_thread(void* context)
     u_int64_t cur_time_ns = 0;
     u_int64_t pass_time_ns = 0;
     int ret = 0;
+    int *fdCounter = &qavb_lsmgr->receive_thread.timer_worker.fdCounter;
+    pthread_mutex_t *timer_mutex = &qavb_lsmgr->receive_thread.timer_worker.timer_mutex;
     EavbEntry
 
     while (timer_worker->running)
     {
         cur_time_ns = get_current_monotonic_time();
         if (qavb_lsmgr->receive_thread.thread_started) {
-            eavb_event_send(qavb_lsmgr->receive_thread.epfd, EAVB_EVT_TIMER);
+            if (timer_worker->lock == 0) {
+                ret = eavb_event_send(qavb_lsmgr->receive_thread.epfd, EAVB_EVT_TIMER);
+                if (ret == EMFILE) {
+                    timer_worker->lock = 1;
+                    EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "time thread locked, event fd counter %d", *fdCounter);
+                }
+                else if(ret == 0) {
+                    EAVB_LOCK(timer_mutex);
+                    (*fdCounter)++;
+                    EAVB_UNLOCK(timer_mutex);
+                }
+            }
+            else if(*fdCounter == 0) {
+                timer_worker->lock = 0;
+                EAVB_FE_LIB_PRINTF(EAVB_VERBOSE_INFO, "time thread unlocked");
+            }
         }
         pass_time_ns = get_current_monotonic_time() - cur_time_ns;
         if(wakeup_period_ns > pass_time_ns){
@@ -582,9 +578,6 @@ int eavb_receive(int fd __unused, qavb_handler* hdr, qavb_buf* buff)
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "eavb rx is paused!");
         return received;
     }
-    if(qavb_lsmgr->is_force_rx_read){
-        eavb_event_send(qavb_lsmgr->receive_thread.epfd, EAVB_EVT_RX);
-    }
 
     sig = &qavb_lsmgr->receive_thread.receive_sig;
     qavb_lsmgr->buff = buff;
@@ -726,7 +719,7 @@ int eavb_rx_packets(struct eavb_lsmgr *qavb_lsmgr)
         return -1;
     }
     fd = qavb_lsmgr->fd;
-
+    qavb_lsmgr->eavb_rx_total_process_cnt++;
     eavb_rx_state = qavb_lsmgr->eavb_rx_state;
     if (eavb_rx_state == EAVB_STATUS_RX_STOPPED) {
         EAVB_FE_RX_PRINTF(EAVB_VERBOSE_INFO, "packets dropped for eavb rx state %u", qavb_lsmgr->eavb_rx_state);
@@ -851,6 +844,8 @@ void *eavb_rx_thread(void *context)
     int epfd = qavb_lsmgr->receive_thread.epfd;
     eavb_signal *sig = &qavb_lsmgr->receive_thread.close_sig;
     eavb_signal *stream_connect_sig = &qavb_lsmgr->receive_thread.stream_connect_sig;
+    pthread_mutex_t *timer_mutex = &qavb_lsmgr->receive_thread.timer_worker.timer_mutex;
+    int *fdCounter = &qavb_lsmgr->receive_thread.timer_worker.fdCounter;
     struct timespec waittime;
     int nfds = -1;
     u_int64_t evt;
@@ -894,7 +889,12 @@ void *eavb_rx_thread(void *context)
                     }
                 }
                 else if ((evt == EAVB_EVT_TIMER) || (evt == EAVB_EVT_RX)){
-                    close(fd);
+                      close(fd);
+                      if (evt == EAVB_EVT_TIMER) {
+                          EAVB_LOCK(timer_mutex);
+                          (*fdCounter)--;
+                          EAVB_UNLOCK(timer_mutex);
+                    }
                     if ((qavb_lsmgr->payload_size) && (qavb_lsmgr->eavb_addr)) {
                         len = eavb_rx_packets(qavb_lsmgr);
                     }
@@ -904,6 +904,7 @@ void *eavb_rx_thread(void *context)
                     close(fd);
                 }
             }
+
             else {
                 EAVB_FE_RX_PRINTF(EAVB_VERBOSE_ERROR, "unexpected event: fd %d, events 0x%08x", events[i].data.fd, events[i].events);
             }
@@ -939,6 +940,8 @@ int eavb_rx_entry_attach(struct eavb_lsmgr* qavb_lsmgr)
     signal_init(&qavb_lsmgr->receive_thread.stream_connect_sig);
     signal_init(&qavb_lsmgr->receive_thread.receive_sig);
     signal_init(&qavb_lsmgr->receive_thread.close_sig);
+    pthread_mutex_t *timer_mutex = &qavb_lsmgr->receive_thread.timer_worker.timer_mutex;
+    EAVB_LOCK_INIT(timer_mutex);
 
     epfd = epoll_create1(EPOLL_CLOEXEC);
     if(epfd == -1){
@@ -984,6 +987,7 @@ error:
     signal_deinit(&qavb_lsmgr->receive_thread.close_sig);
     close(qavb_lsmgr->receive_thread.tfd);
     close(epfd);
+    EAVB_DESTROY(timer_mutex);
     return -1;
 }
 
@@ -998,6 +1002,7 @@ void eavb_rx_entry_detach(struct eavb_lsmgr* qavb_lsmgr)
     long nsec = 0;
     int msec = 4;
     eavb_signal *sig = &qavb_lsmgr->receive_thread.close_sig;
+    pthread_mutex_t *timer_mutex = &qavb_lsmgr->receive_thread.timer_worker.timer_mutex;
     EavbEntry
 
     if(!qavb_lsmgr)
@@ -1027,6 +1032,7 @@ void eavb_rx_entry_detach(struct eavb_lsmgr* qavb_lsmgr)
     signal_deinit(&qavb_lsmgr->receive_thread.stream_connect_sig);
     signal_deinit(&qavb_lsmgr->receive_thread.receive_sig);
     signal_deinit(sig);
+    EAVB_DESTROY(timer_mutex);
     EavbExit
 }
 
