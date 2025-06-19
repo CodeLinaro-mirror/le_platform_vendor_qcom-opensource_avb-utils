@@ -83,8 +83,10 @@ typedef struct _timer_thread{
     uint32_t period_us;
     bool running;
     eavb_signal close_sig;
+    pthread_mutex_t timer_mutex;
+    int fdCounter;
+    bool lock;
 }timer_thread;
-
 
 /*live stream manager*/
 struct eavb_lsmgr{
@@ -148,13 +150,11 @@ struct eavb_lsmgr{
     u_int32_t eavb_rx_check_cnt;
     u_int32_t eavb_rx_last_process_cnt;
     u_int32_t eavb_rx_total_process_cnt;
-    u_int32_t eavb_rx_force_cnt;
     u_int32_t eavb_rx_diag;
     u_int32_t eavb_new_dump;
     bool is_first_rx_pkt;
     bool is_first_rx_drain_pkt;
     bool is_first_rx_read;
-    bool is_force_rx_read;
 };
 
 
@@ -163,7 +163,7 @@ void eavb_stream_mgr_init(int fd, char* cfgfilepath, qavb_handler* hdr);
 void eavb_stream_mgr_deinit(qavb_handler* hdr);
 void eavb_rx_entry_free(struct eavb_lsmgr* qavb_lsmgr, eavb_rx_entry * rx_entry);
 eavb_rx_entry* eavb_rx_entry_alloc(struct eavb_lsmgr* qavb_lsmgr);
-void eavb_event_send(int epfd, u_int64_t evt);
+int eavb_event_send(int epfd, u_int64_t evt);
 int eavb_receive(int fd, qavb_handler* hdr, qavb_buf* buff);
 void eavb_connect_stream(int fd, qavb_handler* hdr);
 int eavb_get_stream_info(int fd, qavb_handler* hdr, qavb_stream_info* info);
