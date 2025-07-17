@@ -8,6 +8,7 @@
 #include <stdbool.h>
 #include <sys/queue.h>
 #include "qavblib.h"
+#include <semaphore.h>
 
 #define EAVB_MAX_STREAM_COUNT          ( 8    )
 #define EAVB_RX_POOL_INIT_SIZE         ( 1000 )
@@ -78,15 +79,24 @@ typedef struct _eavb_signal {
     pthread_condattr_t eavb_signal_cattr;
 } eavb_signal;
 
-typedef struct _timer_thread{
+typedef void (*timer_callback)(void* arg);
+typedef struct os_timer {
+    timer_t timer_id;
+    struct sigevent event;
+    struct sigaction sig_action;
+    void* callback_arg;
+    timer_callback callback;
+    sem_t wake_sem;
+} os_timer_t;
+
+typedef struct {
     pthread_t thread_id;
     uint32_t period_us;
     bool running;
     eavb_signal close_sig;
-    pthread_mutex_t timer_mutex;
-    int fdCounter;
-    bool lock;
-}timer_thread;
+    os_timer_t timer;
+    sem_t done_sem;
+}rx_dispatch_thread_t;
 
 /*live stream manager*/
 struct eavb_lsmgr{
@@ -130,7 +140,7 @@ struct eavb_lsmgr{
         pthread_t thread_id;
         int epfd;
         int tfd;
-        timer_thread timer_worker;
+        rx_dispatch_thread_t dispatch_worker;
         int thread_started;
         eavb_signal stream_connect_sig;
         eavb_signal receive_sig;
@@ -150,6 +160,7 @@ struct eavb_lsmgr{
     u_int32_t eavb_rx_check_cnt;
     u_int32_t eavb_rx_last_process_cnt;
     u_int32_t eavb_rx_total_process_cnt;
+    u_int32_t eavb_rx_evt_fd_cnt;
     u_int32_t eavb_rx_diag;
     u_int32_t eavb_new_dump;
     bool is_first_rx_pkt;
@@ -158,6 +169,13 @@ struct eavb_lsmgr{
 };
 
 
+int eavb_rx_dispatch_create(void* ctx);
+int eavb_rx_dispatch_terminate(void* ctx);
+int os_timer_init(os_timer_t* timer, u_int64_t wakeup_interval_ns, timer_callback callback, void* callback_arg);
+int os_timer_start(os_timer_t* timer, u_int64_t wakeup_interval_ns);
+int os_periodic_timer_start(os_timer_t* timer, u_int64_t wakeup_interval_ns);
+int os_timer_stop(os_timer_t* timer);
+void os_timer_cleanup(os_timer_t* timer);
 
 void eavb_stream_mgr_init(int fd, char* cfgfilepath, qavb_handler* hdr);
 void eavb_stream_mgr_deinit(qavb_handler* hdr);
