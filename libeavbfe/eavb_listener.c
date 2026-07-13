@@ -1172,12 +1172,14 @@ void eavb_rx_entry_detach(struct eavb_lsmgr* qavb_lsmgr)
     struct timespec waittime;
     long nsec = 0;
     int msec = 4;
-    eavb_signal *sig = &qavb_lsmgr->receive_thread.close_sig;
-    int epfd = qavb_lsmgr->receive_thread.epfd;
+    eavb_signal *sig = NULL;
+    int epfd = 0;
     EavbEntry
 
     if(!qavb_lsmgr)
         return;
+    sig = &qavb_lsmgr->receive_thread.close_sig;
+    epfd = qavb_lsmgr->receive_thread.epfd;
     eavb_rx_dispatch_terminate(qavb_lsmgr);
     clock_gettime(CLOCK_MONOTONIC, &waittime);
     timespec_add_us(&waittime, 8000);
